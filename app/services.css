@@ -1,0 +1,163 @@
+/* The register and the open record have independent scroll positions. */
+.main-area:has(.services-view) { padding: 0; scrollbar-gutter: auto; }
+.main-area > .services-view { height: 100%; max-width: 92rem; }
+.main-area .services-view .service-layout {
+  position: relative;
+  block-size: 100%;
+  grid-template-columns: var(--list-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  border: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.services-view .service-index {
+  padding: 1rem .8rem 0;
+  max-block-size: none;
+  container-type: inline-size;
+}
+.services-view .service-index > select { flex: none; margin-bottom: .8rem; }
+.services-view .service-record-list { scrollbar-gutter: auto; }
+.services-view .service-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .18rem;
+  align-content: center;
+  padding: .6rem .7rem;
+  line-height: 1.28;
+}
+.services-view .service-row strong { font-size: 1rem; font-weight: 410; }
+.services-view .service-row small { font-size: .87rem; }
+.services-view .sensitivity { text-transform: none; font-size: inherit; color: inherit; }
+.services-view .sensitivity.restricted { color: var(--ink); font-weight: 440; }
+
+.service-tools {
+  display: grid;
+  align-items: start;
+  flex-shrink: 0;
+  border-top: 1px solid var(--line);
+  padding-block: .7rem;
+  max-block-size: 48%;
+  overflow: auto;
+}
+.service-tools > button,
+.service-tools > details { grid-area: 1 / 1; }
+.service-tools > button { justify-self: start; z-index: 1; margin: .15rem; }
+.service-tools > details { padding: .15rem; }
+.service-tools summary { width: fit-content; margin-left: auto; min-height: 2rem; align-content: center; }
+.services-view .service-export-actions { justify-content: start; padding-block: .8rem .25rem; }
+.services-view .service-export-actions > span { flex-basis: 100%; font-size: .9rem; }
+.service-tools p { margin: .45rem 0 0; font-size: .86rem; }
+.service-tools p:not(.field-error) { color: var(--muted); }
+@container (max-width: 13rem) {
+  .service-tools > button, .service-tools > details { grid-area: auto; }
+  .service-tools summary { margin-left: 0; }
+}
+
+.services-view .service-stage {
+  --gutter: clamp(.85rem, 2.5vw, 2.6rem);
+  padding: 0 var(--gutter);
+  overflow: auto;
+  scroll-padding-block: 1rem 5rem;
+  container-type: inline-size;
+}
+.services-view .service-empty {
+  display: grid;
+  align-content: center;
+  margin-inline: auto;
+  max-width: 34ch;
+  min-height: 85%;
+}
+.services-view .service-empty h2 { margin: 0 0 .45rem; }
+.services-view .service-editor {
+  display: flex;
+  flex-direction: column;
+  margin-inline: auto;
+  max-width: 51rem;
+  min-height: 100%;
+  padding: 0;
+}
+.services-view .service-editor-heading {
+  align-items: center;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: .35rem 1rem;
+  border: none;
+  padding-block: 1.2rem 1rem;
+}
+.services-view .service-editor-heading p:not(.eyebrow) {
+  overflow-wrap: anywhere;
+  margin: .12rem 0 0;
+  font-size: .87rem;
+}
+.service-help {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  color: var(--muted);
+  font-size: .9rem;
+  min-height: 2rem;
+}
+.service-purpose { margin: 0 0 .75rem; font-size: .94rem; color: var(--muted); }
+.service-editor > .property-group { margin: 0 0 1rem; }
+.service-editor .property-row[data-edited] > span { color: var(--green); font-weight: 440; }
+.service-required { color: var(--muted); }
+/* The whole label remains clickable. Keep the check in the value column. */
+.service-editor .property-row > input[type=checkbox] { justify-self: start; margin-inline: .3rem 0; }
+@container (max-width: 24rem) {
+  .service-editor .property-group .property-row:has(> input[type=checkbox]) { grid-template-columns: minmax(0, 1fr) auto; }
+}
+.service-footer {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  background: var(--canvas);
+  border-top: 1px solid var(--line);
+}
+.service-footer .danger-button { margin-right: auto; }
+.service-editor .return-list { display: none; }
+@container (max-width: 23rem) {
+  .service-footer button { padding-inline: .45rem .73em; }
+  .service-footer .edit-actions { gap: .35rem; }
+  .services-view .service-editor-heading { padding-block: .75rem; }
+}
+
+@media (max-width: 920px) {
+  .main-area .services-view .service-layout { grid-template-columns: minmax(0, 1fr); }
+  .services-view .service-index { border: none; }
+  .services-view .service-layout[data-reading] .service-index,
+  .services-view .service-layout:not([data-reading]) .service-stage { display: none; }
+  .services-view .service-stage { scroll-padding-block-start: 3.8rem; }
+  .service-editor .return-list {
+    display: block;
+    align-self: start;
+    padding-inline: 0;
+    margin-top: .3rem;
+  }
+  .service-editor .return-list + .service-editor-heading { padding-top: .25rem; }
+}
+@media (pointer: coarse) {
+  .service-tools summary, .service-help { min-height: 44px; }
+}
+@media (max-height: 440px) {
+  .service-footer { position: static; }
+  .services-view .service-stage { scroll-padding-block: .75rem; }
+}
+
+.app-shell .service-editor-heading > .service-commands {
+  display: flex;
+  flex: 0 0 auto;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.1rem;
+}
+.service-commands button.chain-action {
+  padding-inline: 0;
+  color: var(--mark);
+  font-size: .93rem;
+  text-decoration: underline dotted;
+  text-underline-offset: .23em;
+}
+@container (min-width: 34rem) {
+  .app-shell .service-editor-heading > .service-commands { flex-direction: column; align-items: end; }
+}

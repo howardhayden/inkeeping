@@ -1,0 +1,143 @@
+.app-header .import-toggle { white-space: nowrap; flex-shrink: 0; }
+.view-hint {
+  display: block;
+  margin-top: .12rem;
+  font-size: .88rem;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.window-content:has(.first-use) .view-hint { display: none; }
+.app-shell .session-identity .save-status {
+  min-height: 1.55rem;
+  padding: 0;
+  font: inherit;
+  color: var(--green);
+  gap: .52rem;
+  text-align: left;
+  background: transparent;
+  text-underline-offset: .21em;
+  text-decoration: underline dotted;
+}
+.session-identity .save-prompt { color: var(--mark); font-weight: 430; }
+.app-sidebar .session-identity { display: grid; gap: 0; font-size: .87rem; }
+.app-sidebar .save-status { justify-content: start; }
+.app-header .window-name .session-identity { align-items: center; font-size: .82rem; }
+.app-header .window-name .session-identity > span { max-width: 16rem; }
+.app-shell .first-use .first-tasks { margin: 1.85rem 0 0; }
+.app-shell .first-use .first-tasks + .first-route { margin-top: .9rem; }
+.first-tasks > span { display: inline-block; }
+.app-shell .first-use .first-tasks button { padding: 0; min-height: 1.65rem; font: inherit; color: var(--mark); }
+.app-shell .first-use .chain-action, .reading-sheet button.chain-action {
+  text-decoration: underline dotted;
+  text-underline-offset: .22em;
+}
+.quick-open.reading-sheet { overflow: auto; }
+.reading-sheet > div { padding: clamp(1rem, 4vw, 1.85rem); overflow-wrap: anywhere; }
+.reading-sheet header { display: flex; justify-content: space-between; align-items: baseline; gap: .55rem; margin-bottom: 1rem; }
+.reading-sheet h2 { font: 325 1.77rem/1.17 "Jost", system-ui, sans-serif; margin: 0; }
+.reading-sheet dl > div { padding: 0 0 1.05rem 1.15rem; position: relative; }
+.reading-sheet dl > div::before { content: ""; position: absolute; inset: 0 auto .65rem 0; border-left: 1px solid var(--branch); }
+.reading-sheet dt { font: .86rem/1.6 var(--mono); color: var(--green); }
+.reading-sheet dd { margin: .16rem 0 0; }
+.reading-sheet dl { margin: 0; }
+.reading-sheet .key-guide { margin: .1rem 0 1rem; scroll-margin-block: 1rem; }
+.reading-sheet .key-guide summary { color: var(--mark); width: fit-content; }
+.reading-sheet .key-guide p { margin: .5rem 0 .65rem 1.12rem; }
+.reading-sheet p, .reading-sheet dd { font-size: 1.04rem; line-height: 1.46; }
+.reading-sheet .sheet-lead, .reading-sheet dd {
+  font: 1.035rem/1.52 var(--book);
+  color: #424d42;
+  text-wrap: pretty;
+}
+.reading-sheet .sheet-lead strong { font-weight: inherit; font-style: italic; display: inline-block; max-width: 100%; }
+.reading-sheet .save-notes { font-size: .95rem; margin: .52rem 0 .18rem; }
+.reading-sheet .save-notes summary { padding-block: .32rem; }
+.reading-sheet .save-notes p { font-size: 1rem; }
+.reading-sheet .sheet-foot { font-size: .94rem; margin: .55rem 0 0; color: var(--muted); }
+.reading-sheet .chain-action { padding-inline: 0; }
+.reading-sheet form { margin: 1.5rem 0 1.7rem; }
+.reading-sheet form > button { padding-inline-start: 0; }
+.reading-sheet .inline-entry { display: block; margin-bottom: .5rem; }
+.reading-sheet .inline-entry > span:first-child { font: .87rem var(--mono); color: var(--green); }
+@media (max-width: 1199px) {
+  .view-hint { font-size: .82rem; }
+}
+@container desk (max-width: 42.5rem) {
+  .app-shell .app-header .guide-toggle { padding: .3rem; }
+  .app-header .window-name .session-identity > span { max-width: 7rem; }
+  .window-name .save-prompt { display: none; }
+}
+@media (max-width: 530px), (max-height: 620px) {
+  dialog.quick-open.reading-sheet { inset-block-start: .75rem; max-block-size: calc(100dvh - 1.5rem); }
+  .reading-sheet header, .reading-sheet form { margin-bottom: .65rem; }
+  .reading-sheet p { font-size: .99rem; margin-block: .65rem; }
+}
+@container desk (max-width: 33.125rem) {
+  .app-header .window-name .session-identity > span { display: none; }
+  .guide-toggle span { display: none; }
+  .guide-toggle::after { content: "?"; }
+  .app-shell .app-header .guide-toggle { min-width: 34px; }
+  .app-header .window-name .session-identity { font-size: .78rem; }
+  .window-name .save-status { line-height: 1.2; }
+}
+@container desk (max-width: 22.8125rem) {
+  .app-shell .app-header .travel button { min-width: 30px; }
+  .app-shell .app-header .import-toggle { padding-inline: .22rem; }
+  .app-shell .app-header .jump-toggle { min-width: 36px; }
+  .window-title { font-size: .97rem; }
+}
+@media (max-height: 540px) {
+  .view-hint { display: none; }
+}
+@media (forced-colors: active) {
+  dialog.reading-sheet { border: 1px solid CanvasText; }
+}
+
+.save-status .compact-state { display: none; }
+@container desk (max-width: 33.125rem) {
+  .save-status .compact-state { display: inline; }
+  .save-status .full-state { display: none; }
+  .window-name .session-identity .save-status .compact-state { white-space: normal; }
+}
+
+.app-shell .notice-bar .keep-work {
+  color: var(--mark);
+  text-decoration: underline dotted;
+  text-underline-offset: .23em;
+  padding: .16rem 0;
+  min-height: 1.75rem;
+  margin-inline-start: .65rem;
+  white-space: nowrap;
+  font-size: .94rem;
+  background: transparent;
+}
+.notice-bar:has(.keep-work) { font-size: .9rem; }
+.reading-sheet .resume-list {
+  margin: .85rem 0 .55rem;
+  padding: 0;
+  list-style: none;
+}
+.reading-sheet .resume-list .chain-action {
+  display: grid;
+  gap: .12rem;
+  justify-content: start;
+  width: 100%;
+  padding: .65rem 1rem;
+  text-align: start;
+  border-inline-start: 1px solid var(--branch);
+  border-radius: 0;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.resume-list bdi { font-size: 1.12rem; text-decoration: underline dotted; text-underline-offset: .25em; }
+.resume-list small { color: var(--muted); font-size: .88rem; }
+.reading-sheet .resume-list .chain-action:is(:hover,:focus-visible) {
+  border-color: var(--mark);
+  background: var(--paper, #fffefb);
+}
+.reading-sheet .resume-list .chain-action:is(:hover,:focus-visible) bdi { text-decoration-style: solid; }
+.reading-sheet form .sheet-foot { font-size: .89rem; margin-top: .2rem; }
+@container desk (max-width: 33.125rem) {
+  .notice-bar:has(.keep-work) { font-size: .84rem; }
+  .app-shell .notice-bar .keep-work { margin-inline-start: .35rem; font-size: .89rem; }
+}

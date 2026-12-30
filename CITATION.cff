@@ -3,7 +3,7 @@ message: "If you reference IN KEEPING, cite this software project and the exact 
 title: "IN KEEPING"
 type: software
 authors:
-  - family-names: Howard
+  - family-names: Kiley
     given-names: Hayden
 license: LicenseRef-Hayden-Proprietary-1.1
 repository-code: "https://github.com/howardhayden/inkeeping"

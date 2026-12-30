@@ -6,6 +6,14 @@ This project follows Semantic Versioning for application releases. Interchange a
 
 ### Added
 
+- Keyboard guidance, a shortcut past the system chain and five keyboard-only library workflows that check recovery and staff files. List activation opens the selected entry. Applying a note stays in Notes. VoiceOver’s Control–Option modifier is reserved on Apple devices.
+- Practice from empty views, direct controls for title edits, notes and visibility, a save command beside each applied edit and a chooser for reopening named browser copies.
+- **Find** lets staff look up incidents by catalog title, distinguish copies by location and visibility, and open service and archive entries directly. A collection can have an assigned local ID alongside its reference code.
+- Incident timelines show when staff last updated the local copy. The downloaded Technical report has section shortcuts, related titles and timing context for staff-selected changes.
+- First-visit guidance, task search across service registers, and a workspace save sheet available without leaving the current item. Import decisions, full revision restores, and export blockers explain their consequences before action.
+- Interactive System chain with six stages, a shared issue queue, distinct affected record counts, recent changes and a pausable flow animation.
+- Staff links between retained revisions, incidents and the Technical report timeline. Incident paths distinguish upstream changes from other associations.
+
 - Catalog and archival review downloads now offer native source-preservation packages with exact original bytes, metadata, complete review snapshots and SHA-256 integrity checks. Import includes a recovery workflow that verifies the package and downloads the original source without applying stored review claims.
 
 ### Maintenance
@@ -13,6 +21,15 @@ This project follows Semantic Versioning for application releases. Interchange a
 - Updated affected build tooling and locked transitive dependencies to address dependency-audit findings before release.
 
 ### Changed
+
+- Updated the current license, notice, citation and site attribution to Hayden Kiley. The original 1.1 license remains in the historical archive.
+- Gave the reading room a timber roof lantern, a double-height reading window and rows of illuminated bookshelves.
+- Restored light Jost across the workspace. Records and Incidents now have section controls and in-place editing. Services and Archives share the adjustable divider. Changes pairs history with the active editor, and Reports keeps document actions and local workspace controls together.
+- Replaced raised actions with text commands. Search fields use a soft lower shadow. Native dropdowns grow a branch of choices in supporting browsers. Escape dismisses a menu without dismissing its editor.
+- Made values directly editable in the inspector, configuration, workspace and intake forms. A green branch follows the current row. Record details and service access settings expand on demand. Escape can undo one field without losing the rest of a draft.
+- Added single-file drop, a separate decision step for catalog imports, protected disposition drafts and keyboard submission for ordinary edits. Service time fields display local time and retain the full original instant on unrelated edits.
+- Improved orientation and focus when moving between Overview, record findings and incidents. Related records can be inspected from a duplicate finding.
+- IndexedDB v4 keeps existing generations and blocks older readers. A failed readback after a committed save now offers a fresh open and clears prior proof.
 
 - Normalized the active proprietary policy to the canonical 1.1 text and
   copy-specific historical boundary while retaining the 1.0 commercial baseline

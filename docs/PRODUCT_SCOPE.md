@@ -41,8 +41,8 @@ The application is designed for legitimate work. It is not a game, role-play env
 4. Correct normalized catalog access/display state without altering retained source evidence.
 5. Define and version a custom archival schema using explicit data types, cardinalities, definitions, vocabularies, and mapping cues.
 6. Create typed archival and cross-department operating records.
-7. Record incidents, evidence, notes, ownership, state, and required next action.
-8. Change configuration or restore retained state by creating a new revision.
+7. Filter findings and open incidents by stage in the [System chain](SYSTEM_CHAIN.md). Record incident evidence, notes, ownership, state and the next action.
+8. Change configuration or restore retained state by creating a new revision. Link selected revisions to incidents and the staff Technical report timeline.
 9. Save, reopen, duplicate, rename, recover, or delete named browser-local workspaces.
 10. Produce diagnostic Technical Reports, plaintext workspace backups, unsigned continuity receipts, signed-witness requests, recovery-transition reviews, and interoperability evidence records with explicit limits; produce ordinary lossless packages, receiving-system crosswalks, operational Markdown, service exports, and Public Notices only through the named-save, signed-continuity, evidence, integrity, and final activation gates.
 

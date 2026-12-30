@@ -318,6 +318,8 @@ Choose the smallest rollback that contains the incident.
 
 ### Application release rollback
 
+**System chain compatibility**. Opening an origin in the new client upgrades its local IndexedDB database to version 4. Retain a verified v4-compatible client for rollback and check a disposable profile before any rollout. A v3 build cannot open upgraded storage. Do not delete the database to recover access. If no compatible build is available, preserve the profile and correct forward. Check the [data model](DATA_MODEL.md) before moving a backup between builds.
+
 For a client regression with healthy DNS:
 
 1. Freeze merges and record the current deployment/version ID and `RELEASE_COMMIT`.

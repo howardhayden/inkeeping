@@ -40,9 +40,15 @@ introduced at commit `a9915ad36b43759e32dbe46befc09bd64743dcfb`.
 Its exact root-license bytes are retained at
 `LICENSES/HISTORICAL/Hayden-Proprietary-1.0-2026-09-23.txt` solely as historical
 evidence, not as the active policy or a new grant over later material.
-Later Owner-controlled copies move prospectively to the Hayden Howard
-Proprietary Product and Source License 1.1
+That revision introduced the Proprietary Product and Source License 1.1
 (`LicenseRef-Hayden-Proprietary-1.1`). Permissions validly attached to earlier
 distributed copies remain governed by their own terms and do not automatically
 attach to later copies or snapshots. The successor wording does not alter the
 baseline parent, permissive cutoffs, or third-party scopes recorded above.
+
+## Owner name update — 2026-12-30 UTC
+
+The active 1.1 license names Hayden Kiley. Only the name changed in the
+license text. The terms and `LicenseRef-Hayden-Proprietary-1.1` stay the same.
+The [original 1.1 text](LICENSES/HISTORICAL/Hayden-Proprietary-1.1-2026-09-23.txt) from
+commit `0e8665f02c35d6e888c57b4d48c20659b5ba5289` is retained for earlier copies.

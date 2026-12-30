@@ -4,6 +4,7 @@ import test from "node:test";
 
 const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
 const ui = await readFile(new URL("../app/continuity-lab.tsx", import.meta.url), "utf8");
+const windowUI = await readFile(new URL("../app/workspace-window.tsx", import.meta.url), "utf8");
 const storage = await readFile(new URL("../app/lab-storage.ts", import.meta.url), "utf8");
 const freshness = await readFile(new URL("../app/output-freshness.ts", import.meta.url), "utf8");
 const activation = await readFile(new URL("../app/browser-file-activation.ts", import.meta.url), "utf8");
@@ -12,7 +13,7 @@ const favicon = await readFile(new URL("../public/favicon.svg", import.meta.url)
 test("application shell assigns one viewport-bounded scroll owner", () => {
   assert.match(css, /\.app-shell\s*\{[^}]*block-size:\s*100dvh[^}]*overflow:\s*hidden/s);
   assert.match(css, /\.main-area\s*\{[^}]*min-height:\s*0[^}]*overflow:\s*auto/s);
-  assert.match(css, /\.import-panel\s*\{[^}]*max-block-size:\s*min\(45dvh,\s*30rem\)[^}]*overflow:\s*auto/s);
+  assert.match(css, /\.import-panel\s*\{[^}]*max-block-size:\s*min\(80dvh,\s*48rem\)[^}]*overflow:\s*auto/s);
   assert.match(css, /html\s*\{[^}]*max-inline-size:\s*100%[^}]*overflow:\s*hidden/s);
   assert.doesNotMatch(css, /min-height:\s*(?:560|420)px/);
   assert.doesNotMatch(css, /width:\s*100vw/);
@@ -49,8 +50,11 @@ test("report controls open or download HTML with a safe Blob lifecycle", () => {
 test("draft-only edits participate in navigation and unload loss guards", () => {
   assert.match(ui, /const draftEditors = useRef\(new Map<string, \(\) => void>\(\)\)/);
   assert.match(ui, /useLayoutEffect\(\(\) => \{\s*register\(id, dirty, resetCurrent\)/);
-  assert.match(ui, /if \(!dirty && !hasDraftChanges\) return/);
-  assert.match(ui, /if \(!confirmDraftDiscard\(\)\) return false/);
+  assert.match(ui, /if \(!dirty && !hasDraftChanges && !saving\) return/);
+  assert.match(ui, /useViewTrail\(confirmDraftDiscard, pendingFocus, overviewOrigin\)/);
+  assert.match(windowUI, /if \(!confirmLeave\(\)\) return false;\s*remember\(\);/);
+  assert.match(windowUI, /if \(modal \|\| !confirmLeave\(\)\) \{[\s\S]*?if \(known\) history\.go\(index - destination\)/);
+  assert.match(ui, /next === view && !same && !confirmDraftDiscard\(\)/);
   assert.match(ui, /useDraftLossGuard\(JSON\.stringify\(draft\) !== JSON\.stringify\(record\)/);
   assert.match(ui, /useDraftLossGuard\(JSON\.stringify\(draft\) !== JSON\.stringify\(baseline\)/);
   assert.match(ui, /useDraftLossGuard\(JSON\.stringify\(draft\) !== JSON\.stringify\(config\)/);
@@ -58,8 +62,12 @@ test("draft-only edits participate in navigation and unload loss guards", () => 
 });
 
 test("selection stays on the page that owns the selected record", () => {
-  assert.ok((ui.match(/const requestedPagination = paginate\(/g) ?? []).length >= 4);
-  assert.ok((ui.match(/pageContaining\([^\n]+selected\.id/g) ?? []).length >= 3);
+  assert.ok((ui.match(/const requestedPagination = paginate\(/g) ?? []).length >= 3);
+  assert.match(ui, /const page = selectedId \? pageContaining\(ordered, \(item\) => item\.unit\.id === selectedId\) : 0;\s+const pagination = paginate\(ordered, page\)/);
+  assert.match(ui, /const first = paginate\(ordered, nextPage\)\.items\[0\];\s+if \(first && !busy\) onSelect\(first\.unit\.id\)/);
+  assert.match(ui, /pageContaining\(visible, \(record\) => record\.id === selected\.id/);
+  assert.match(ui, /pageContaining\(records, \(record\) => record\.id === selectedId/);
+  assert.match(ui, /pageContaining\(incidents, \(incident\) => incident\.id === selected\.id/);
   assert.match(ui, /effectivePage = selectedId && !requestedPagination\.items\.some/);
   assert.match(ui, /if \(!confirmDiscard\(\)\) return; const next = paginate\(incidents/);
 });
@@ -211,8 +219,8 @@ test("blank catalog workspaces cannot emit self-incompatible empty packages", ()
 });
 
 test("evidence admission and continuity are explicit non-authority gates", () => {
-  assert.match(ui, /Structural checks passed\. They do not establish truth, custody, completeness, or authority/);
-  assert.match(ui, /<option value="">Choose…<\/option><option value="admit-unverified">Admit as unverified evidence/);
+  assert.match(ui, /The file passed a format check\. Its accuracy, completeness, custody and authority remain unverified/);
+  assert.match(ui, /<option value="">Choose…<\/option><option value="admit-unverified">\{source === "backup" \? "Open as unverified" : "Import as unverified"\}/);
   assert.match(ui, /timeBasis: EVIDENCE_TIME_BASIS/);
   assert.match(ui, /applyImport\(workspace, review, disposition\)/);
   assert.match(ui, /applyArchiveImport\(workspace, source, disposition\)/);
@@ -231,11 +239,12 @@ test("evidence admission and continuity are explicit non-authority gates", () =>
   assert.match(ui, /independentReceipt: serialized/);
   assert.match(ui, /openLocalWorkspace\(id, activeLocal\?\.independentReceipt \?\? null, activeLocal\?\.externalProof \?\? null\)/);
   assert.match(ui, /Ordinary outward artifacts are blocked by active unverified or unattributed content/i);
-  assert.ok(
-    ui.indexOf('if (disposition.decision !== "admit-unverified")')
-      < ui.indexOf('if (!confirmDraftDiscard("Open this workspace backup? Current changes will be lost.", dirty))'),
-    "backup rejection/withdrawal must be recorded before any replacement confirmation",
-  );
-  assert.match(ui, /disposition\.decision === "admit-unverified" && !confirmDiscard\(\)/);
+  const nonAdmission = ui.indexOf('if (disposition.decision !== "admit-unverified")');
+  const replace = ui.search(/if \(!confirmDraftDiscard\("Open this backup in place of the current session\?[^"]*Saved workspaces stay intact\.[^"]*", true, dispositionId\)\)/);
+  assert.ok(nonAdmission >= 0 && replace > nonAdmission,
+    "only opening a backup requires explicit replacement approval, after the rejection/withdrawal branch");
+  assert.match(ui, /disposition\.decision === "admit-unverified" && !confirmDiscard\(undefined, false, dispositionId\)/);
+  assert.match(ui, /const dispositionId = useDraftRegistration\(unsaved,/);
+  assert.match(ui, /confirmDraftDiscard\("Discard other unsaved edits and record this decision\?", false, dispositionId\)/);
   assert.match(ui, /operator-withdrew[\s\S]+operator-rejected/);
 });

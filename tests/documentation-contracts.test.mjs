@@ -29,6 +29,7 @@ const requiredDocuments = [
   "docs/INTEROPERABILITY.md",
   "docs/STANDARDS_AND_REFERENCES.md",
   "docs/SAMPLE_DATA.md",
+  "docs/SYSTEM_CHAIN.md",
   "docs/SECURITY.md",
   "docs/THREAT_MODEL.md",
   "docs/PRIVACY_AND_DATA_GOVERNANCE.md",
@@ -132,7 +133,7 @@ test("repository licensing and red-team evidence do not make contradictory autho
   const register = await readFile(path.join(projectRoot, "docs/RED_TEAM_REGISTER.md"), "utf8");
   const historicalValidation = await readFile(path.join(projectRoot, "docs/VALIDATION_REPORT.md"), "utf8");
 
-  assert.match(readme, /Hayden Howard Proprietary Product and Source License 1\.1/i);
+  assert.match(readme, /Hayden Kiley Proprietary Product and Source License 1\.1/i);
   assert.match(readme, /applies prospectively/i);
   assert.doesNotMatch(readme, /source-available for noncommercial use/i);
   assert.doesNotMatch(readme, /released under the \[MIT License\]/i);
@@ -158,6 +159,9 @@ test("governing docs preserve continuity, evidence, and click-time trust boundar
   const security = await readFile(path.join(projectRoot, "docs/SECURITY.md"), "utf8");
 
   assert.match(architecture, /IndexedDB v3/i);
+  assert.match(architecture, /IndexedDB v4/i);
+  assert.match(dataModel, /database version 4/i);
+  assert.match(dataModel, /changeLinks/);
   assert.match(dataModel, /workspace-continuity-anchors/);
   assert.match(dataModel, /in-keeping\/evidence-application-outcome/);
   assert.match(dataModel, /resultingRevisionId.*resultingRevisionDigest/is);

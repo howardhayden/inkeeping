@@ -1,3 +1,4 @@
+import { affectedIds, chainDiagnostics, changeTiming, describePath, findingStage, HEALTH, incidentStage, orderedLinks, revisionDelta, STAGES, STAGE_NAME } from "./system-chain.ts";
 import { activeRevision, assessActiveEvidence, checkRecords, validateWorkspaceSnapshot, type CatalogRecord, type Incident, type Workspace } from "./lab-core.ts";
 import { ARCHIVE_FIELD_KINDS, ARCHIVE_RECORD_TYPES, type ArchiveFieldKind, type ArchiveSchema, type ArchiveUnit } from "./archival-schemas.ts";
 import { REPORT_JOST_FONTS } from "./report-fonts.ts";
@@ -195,12 +196,24 @@ export async function makeTechnicalReportHtml(
     ),
   ].join("");
 
+  const chain = chainDiagnostics(snapshotValid ? workspace : { ...workspace, changeLinks: undefined }, findings);
+  const stageRegister = [
+    dataTable("system-chain-table", "System chain · active workspace", ["Stage", "Status", "Findings", "Open incidents", "Affected catalog records", "Missing record references"],
+      STAGES.map((stage) => {
+        const row = chain[stage];
+        return [STAGE_NAME[stage], HEALTH[row.health], row.findings.length, row.incidents.length, row.count, row.missing];
+      })),
+    '<p class="handling-note">An error or a high-severity open incident blocks a stage. Warnings also hold ordinary exports. Counts cover distinct active catalog IDs per stage, including all members of duplicate groups. Records may appear at more than one stage. Unmapped incidents remain in the register. These checks describe the working copy only.</p>',
+  ].join("");
   const findingRegister = findings.length
     ? dataTable(
         "findings-table",
         "Complete finding register — " + findings.length,
-        ["Severity", "Code", "Record", "Condition", "Evidence"],
-        findings.map((finding) => [finding.severity, finding.code, finding.recordId ?? "Workspace", finding.label, finding.detail]),
+        ["Severity", "Stage", "Code", "Record", "Condition", "Evidence"],
+        findings.map((finding) => {
+          const stage = findingStage(finding);
+          return [finding.severity, stage ? STAGE_NAME[stage] : "Unassigned", finding.code, affectedIds(finding).join(", ") || "Workspace", finding.label, finding.detail];
+        }),
       )
     : emptyOutput("No metadata or access findings were present in this revision.");
 
@@ -228,8 +241,32 @@ export async function makeTechnicalReportHtml(
       ) + '<p class="handling-note"><strong>Authority limit:</strong> Every row is a content-bound local decision record. No row authenticates its actor, source, custody claim, chronology, completeness, or truth.</p>'
     : emptyOutput("No explicit evidence dispositions were recorded. Absence of a disposition is not evidence of authority or completeness.");
 
+  const links = snapshotValid ? orderedLinks(workspace.changeLinks).filter((item) => item.report) : [];
+  const catalogTitles = new Map(revision.records.map((record) => [record.id, record.title]));
+  const linkedRevisions = new Set(links.filter((link) => !link.retired).map((link) => link.revisionId));
+  const fieldNames = new Map<string, string>();
+  workspace.revisions.forEach((item, index) => {
+    if (!linkedRevisions.has(item.id)) return;
+    const { fields } = revisionDelta(item, workspace.revisions[index - 1]);
+    // Include the field name only. Historical values and any extra record
+    // identifiers from the comparison stay out of the exported handoff.
+    if (fields.length === 1) fieldNames.set(item.id, fields[0].label.split(" · ", 1)[0]);
+  });
+  const timeline = links.length ? [
+    dataTable("change-timeline", "Change timeline · selected staff links", ["Incident", "Stage path", "Change time (UTC)", "Revision", "Opened (UTC)", "Linked (UTC)", "Revision digest"],
+      links.map((link) => {
+        const item = incidents.find((incident) => incident.id === link.incidentId);
+        const field = fieldNames.get(link.revisionId);
+        const change = field ? `${field} · ${link.label}` : link.label;
+        const time = item ? `${changeTiming(link.changedAt, item.openedAt)} · ${link.changedAt}` : link.changedAt;
+        return [item ? `${item.id} · ${item.title}` : "Report only", describePath(link, item), time,
+          `${change} · ${link.revisionId}${link.retired ? " · revision body retired" : ""}`,
+          item?.openedAt ?? "—", link.linkedAt, link.revisionDigest];
+      }), { stackOnPhone: true }),
+    '<p class="handling-note">Staff linked these events. A later change may have been a response. Browser timestamps and stage order cannot establish a cause.</p>',
+  ].join("") : !snapshotValid && workspace.changeLinks?.length ? emptyOutput("Change links withheld because the workspace failed validation.") : "";
   const incidentRegister = incidents.length
-    ? '<div class="record-stack">' + incidents.map(incidentRecord).join("") + "</div>"
+    ? '<div class="record-stack">' + incidents.map((item) => incidentRecord(item, item.recordId ? catalogTitles.get(item.recordId) : undefined)).join("") + "</div>"
     : emptyOutput("No incidents were present in this workspace.");
 
   const schemaRegister = schemas.length
@@ -406,26 +443,33 @@ export async function makeTechnicalReportHtml(
     + boundary("Integrity limit", "The latest audit event binds the complete non-audit state and linked hashes detect internal mismatch. A local checkpoint detects replacement only while it remains unchanged. Ordinary output additionally requires an externally signed witness chain under the exact current policy digest entered from a separate channel; an unsigned receipt remains diagnostic. None of these establishes identity, signer authority, policy custody, authorization, truth, completeness, trusted time, provenance, or nonrepudiation.")
     + "</div>";
 
+  const sections: [heading: string, body: string, shortcut?: string][] = [
+    ["Document control", documentControl],
+    ["Software execution boundary", executionBoundary],
+    ["Inventory and interoperability", inventory],
+    ["Findings", stageRegister + findingRegister, "Findings"],
+    ["Evidence disposition register", evidenceRegister],
+    ["Catalog records — original input and new output", catalogRecords, "Catalog records"],
+    ["Incident register", timeline + incidentRegister, links.length ? "Incidents and linked changes" : "Incidents"],
+    ["Archive schema register", schemaRegister],
+    ["Archive records — entered active values and canonical active records", archiveRecords, "Archive records"],
+    ["Service register — entered active values and canonical active records", serviceRegister, "Service register"],
+    ["Data and record-type formatting", formats],
+    ["Configuration register", configuration],
+    ["Recovery and audit", recovery, "Revision history"],
+    ["Safeguards and recovery", safeguards],
+    ["Production boundaries", boundaries],
+  ];
   const cells = [
-    notebookCell(1, "Document control", documentControl),
-    notebookCell(2, "Software execution boundary", executionBoundary),
-    notebookCell(3, "Inventory and interoperability", inventory),
-    notebookCell(4, "Findings", findingRegister),
-    notebookCell(5, "Evidence disposition register", evidenceRegister),
-    notebookCell(6, "Catalog records — original input and new output", catalogRecords),
-    notebookCell(7, "Incident register", incidentRegister),
-    notebookCell(8, "Archive schema register", schemaRegister),
-    notebookCell(9, "Archive records — entered active values and canonical active records", archiveRecords),
-    notebookCell(10, "Service register — entered active values and canonical active records", serviceRegister),
-    notebookCell(11, "Data and record-type formatting", formats),
-    notebookCell(12, "Configuration register", configuration),
-    notebookCell(13, "Recovery and audit", recovery),
-    notebookCell(14, "Safeguards and recovery", safeguards),
-    notebookCell(15, "Production boundaries", boundaries),
+    '<nav class="staff-index" aria-label="Staff handoff">',
+    ...sections.map(([, , shortcut], i) => shortcut ? `<a href="#${cellId(i + 1)}-title">${html(shortcut)}</a>` : ""),
+    "</nav>",
+    ...sections.map(([heading, body, shortcut], i) => notebookCell(i + 1, heading, body, Boolean(shortcut))),
   ].join("");
 
   return reportDocument({
     title: workspace.name + " — Technical report",
+    staff: true,
     eyebrow: "POST-RUN NOTEBOOK · TECHNICAL REPORT",
     classification: "Potentially restricted staff record — classify at highest included sensitivity before sharing",
     description: "A complete active-state rendering of bounded catalog, archival, service-register, incident, and configuration content, plus indexes of retained revisions and audit events present in this local workspace. Historical revision payloads remain in the plaintext workspace backup and are not fully repeated here. This report does not establish external completeness, authenticity, authority, or trusted time.",
@@ -514,6 +558,7 @@ export async function makePublicNoticeHtml(
 
 function reportDocument(input: {
   title: string;
+  staff?: boolean;
   eyebrow: string;
   classification: string;
   description: string;
@@ -531,7 +576,7 @@ function reportDocument(input: {
     '<meta name="generator" content="IN KEEPING post-run notebook renderer">',
     '<meta name="font-license" content="Jost · Copyright 2020 The Jost Project Authors · SIL Open Font License 1.1">',
     "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'\">",
-    "<title>", html(input.title), "</title><style>", reportStyles(), "</style></head><body>",
+    "<title>", html(input.title), "</title><style>", reportStyles(), input.staff ? STAFF_INDEX_CSS : "", "</style></head><body>",
     '<a class="skip-link" href="#report-main">Skip to report</a>',
     '<div class="notebook-shell"><header class="document-header"><div>',
     '<p class="document-eyebrow">', html(input.eyebrow), "</p>",
@@ -551,12 +596,16 @@ function reportDocument(input: {
   return document;
 }
 
-function notebookCell(number: number, title: string, body: string): string {
-  const id = "cell-" + String(number).padStart(2, "0");
+function cellId(number: number) {
+  return "cell-" + String(number).padStart(2, "0");
+}
+
+function notebookCell(number: number, title: string, body: string, jumpTarget = false): string {
+  const id = cellId(number);
   return [
     '<section class="jp-Cell" aria-labelledby="', id, '-title">',
     '<div class="jp-InputPrompt" aria-hidden="true">Out&nbsp;[', String(number).padStart(2, "0"), "]:</div>",
-    '<div class="jp-OutputArea"><h2 id="', id, '-title">', html(title), "</h2>",
+    '<div class="jp-OutputArea"><h2 id="', id, '-title"', jumpTarget ? ' tabindex="-1"' : "", ">", html(title), "</h2>",
     body,
     "</div></section>",
   ].join("");
@@ -587,30 +636,39 @@ function dataTable(
   caption: string,
   headers: string[],
   rows: (string | number)[][],
+  { stackOnPhone = false } = {},
 ): string {
   if (!rows.length) return emptyOutput("No " + caption.toLowerCase() + " entries were present.");
+  // Some accessibility trees lose table roles when cells reflow as blocks.
+  // Keep real column headers and hide the repeated visual labels from speech.
+  const role = (name: string) => stackOnPhone ? ` role="${name}"` : "";
+  const row = `<tr${role("row")}>`;
+  const cell = (value: string | number, index: number) => {
+    const tag = index ? "td" : "th";
+    const attributes = index ? role("cell") : ' scope="row"' + role("rowheader");
+    const label = stackOnPhone ? `<span class="column-label" aria-hidden="true">${html(headers[index])}</span>` : "";
+    return `<${tag}${attributes}>${label}${html(value)}</${tag}>`;
+  };
   return [
-    '<div class="table-scroll" role="region" aria-labelledby="', id, '-caption" tabindex="0">',
-    '<table><caption id="', id, '-caption">', html(caption), "</caption><thead><tr>",
-    headers.map((header) => '<th scope="col">' + html(header) + "</th>").join(""),
-    "</tr></thead><tbody>",
-    rows.map((row) => "<tr>" + row.map((value, index) =>
-      index === 0
-        ? '<th scope="row">' + html(value) + "</th>"
-        : "<td>" + html(value) + "</td>",
-    ).join("") + "</tr>").join(""),
+    '<div class="table-scroll', stackOnPhone ? " staff-timeline" : "", '" role="region" aria-labelledby="', id, '-caption" tabindex="0">',
+    "<table", role("table"), '><caption id="', id, '-caption">', html(caption), "</caption><thead", role("rowgroup"), ">", row,
+    headers.map((header) => '<th scope="col"' + role("columnheader") + ">" + html(header) + "</th>").join(""),
+    "</tr></thead><tbody", role("rowgroup"), ">",
+    rows.map((values) => row + values.map(cell).join("") + "</tr>").join(""),
     "</tbody></table></div>",
   ].join("");
 }
 
-function incidentRecord(incident: Incident): string {
+function incidentRecord(incident: Incident, catalogTitle?: string): string {
+  const stage = incidentStage(incident);
   return [
     '<article class="record-panel"><header><div><span class="record-kicker">',
     html(incident.service), " · ", html(incident.severity),
     "</span><h3>", html(incident.title), "</h3></div><strong>", html(incident.state), "</strong></header>",
     '<dl class="inline-definitions">',
     definition("Incident ID", incident.id),
-    definition("Record", incident.recordId ?? "Workspace"),
+    definition("System stage", stage ? STAGE_NAME[stage] : "Unassigned"),
+    definition("Record", catalogTitle ? `${catalogTitle} · ${incident.recordId}` : incident.recordId ?? "Workspace"),
     definition("Owner role", incident.ownerRole),
     definition("Opened", displayTime(incident.openedAt), incident.openedAt),
     definition("Updated", displayTime(incident.updatedAt), incident.updatedAt),
@@ -923,29 +981,45 @@ function html(value: unknown): string {
 
 function reportStyles(): string {
   return [
-    "@font-face{font-family:Jost;font-style:normal;font-weight:400 700;font-display:block;src:url(data:font/woff2;base64,",
+    "@font-face{font-family:Jost;font-style:normal;font-weight:100 900;font-display:block;src:url(data:font/woff2;base64,",
     REPORT_JOST_FONTS.latin,
     ') format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}',
-    "@font-face{font-family:Jost;font-style:normal;font-weight:400 700;font-display:block;src:url(data:font/woff2;base64,",
+    "@font-face{font-family:Jost;font-style:normal;font-weight:100 900;font-display:block;src:url(data:font/woff2;base64,",
     REPORT_JOST_FONTS.latinExt,
     ') format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}',
-    "@font-face{font-family:Jost;font-style:normal;font-weight:400 700;font-display:block;src:url(data:font/woff2;base64,",
+    "@font-face{font-family:Jost;font-style:normal;font-weight:100 900;font-display:block;src:url(data:font/woff2;base64,",
     REPORT_JOST_FONTS.cyrillic,
     ') format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}',
     REPORT_CSS,
   ].join("");
 }
 
+const STAFF_INDEX_CSS = [
+  ".staff-index{display:flex;flex-wrap:wrap;gap:.35rem 1.4rem;padding-block:1rem;border-bottom:1px solid var(--line)}",
+  ".staff-index a{padding-block:.25rem;color:var(--green);text-underline-offset:.25em;text-decoration:underline dotted;overflow-wrap:anywhere}",
+  ".staff-index a:is(:hover,:focus-visible){text-decoration-style:solid}.jp-OutputArea>h2:target{scroll-margin-block-start:1.5rem}",
+  ".staff-timeline .column-label{display:none}",
+  "@media screen and (max-width:52rem){",
+  ".staff-timeline:has(tbody tr:only-child){max-block-size:none}",
+  ".staff-timeline :is(table,caption,tbody,tr,th,td){display:block;min-inline-size:0;max-inline-size:none}",
+  ".staff-timeline thead{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%)}",
+  ".staff-timeline tbody tr{border-top:1px solid var(--line);padding-block:.4rem}",
+  ".staff-timeline tbody :is(td,th){border:0;padding:.32rem 0;font-size:.88rem}",
+  ".staff-timeline .column-label{display:block;font-size:.74rem;font-weight:400;color:var(--muted)}",
+  "}",
+  "@media print{.staff-index{display:none}}",
+].join("");
+
 const REPORT_CSS = [
   ":root{--paper:#fefefc;--surface:#f7f8f5;--ink:#1b1d1a;--muted:#61675f;--line:#d5d8d1;--line-strong:#a8afa4;--green:#0b4705;--green-soft:#edf4eb;--red:#950f22;--red-soft:#f8eaed;color-scheme:light}",
   "*{box-sizing:border-box}",
   "html{inline-size:100%;max-inline-size:100%;min-block-size:100%;overflow-x:hidden;background:var(--paper);scroll-behavior:smooth}",
-  "body{inline-size:100%;max-inline-size:100%;min-block-size:100svh;min-block-size:100dvh;margin:0;overflow-x:hidden;background:var(--paper);color:var(--ink);font:400 16px/1.55 Jost,Avenir Next,Avenir,Century Gothic,system-ui,sans-serif}",
+  "body{inline-size:100%;max-inline-size:100%;min-block-size:100svh;min-block-size:100dvh;margin:0;overflow-x:hidden;background:var(--paper);color:var(--ink);font:365 16px/1.55 Jost,Avenir Next,Avenir,Century Gothic,system-ui,sans-serif}",
   "::selection{background:#dbe8d8;color:#000}",
   ".skip-link{position:fixed;inset-block-start:.6rem;inset-inline-start:.6rem;z-index:5;transform:translateY(-180%);padding:.55rem .75rem;background:var(--ink);color:#fff}.skip-link:focus{transform:none}.skip-link:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--green);outline-offset:3px}",
   ".notebook-shell{inline-size:min(92dvw,82rem);max-inline-size:calc(100% - 2rem);min-block-size:100dvh;margin-inline:auto;display:flex;flex-direction:column}",
   ".document-header{display:grid;grid-template-columns:minmax(0,1fr) minmax(12rem,18rem);gap:clamp(1.25rem,4vw,4rem);align-items:end;padding-block:clamp(2rem,7dvh,5rem) 1.5rem;border-bottom:1px solid var(--ink)}",
-  ".document-eyebrow{margin:0 0 .45rem;color:var(--green);font:700 .75rem/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em}.document-header h1{max-inline-size:18ch;margin:0;font-size:clamp(2.15rem,6vw,4.8rem);font-weight:400;line-height:.98;letter-spacing:-.045em;overflow-wrap:anywhere}.document-description{max-inline-size:62ch;margin:1rem 0 0;color:var(--muted)}",
+  ".document-eyebrow{margin:0 0 .45rem;color:var(--green);font:700 .75rem/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em}.document-header h1{max-inline-size:18ch;margin:0;font-size:clamp(2.15rem,6vw,4.8rem);font-weight:310;line-height:1.05;letter-spacing:-.045em;overflow-wrap:anywhere}.document-description{max-inline-size:62ch;margin:1rem 0 0;color:var(--muted)}",
   ".document-classification{min-inline-size:0;padding-block:.75rem;border-block:1px solid var(--line);display:grid;gap:.25rem}.document-classification span{color:var(--muted);font-size:.75rem;letter-spacing:.06em;text-transform:uppercase}.document-classification strong{color:var(--red);font-weight:500}.document-classification time{font:400 .75rem/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}",
   "main{flex:1;min-inline-size:0}.jp-Notebook{min-inline-size:0}.jp-Cell{display:grid;grid-template-columns:minmax(4.5rem,7dvw) minmax(0,1fr);border-bottom:1px solid var(--line)}.jp-InputPrompt{padding:1.45rem 1rem 1rem 0;color:var(--green);font:400 .75rem/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;text-align:right;white-space:nowrap}.jp-OutputArea{min-inline-size:0;padding:1.25rem 0 2rem clamp(1rem,3vw,2.5rem);border-inline-start:1px solid var(--line)}.jp-OutputArea>h2{margin:0 0 1rem;font-size:clamp(1.25rem,2vw,1.75rem);font-weight:500;line-height:1.2;letter-spacing:-.02em}",
   ".status-banner{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;padding:.8rem 0;border-block:2px solid currentColor}.status-banner span{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em}.status-banner strong{font-size:clamp(1.1rem,2.4vw,1.65rem);font-weight:500;text-align:right}.status-neutral{color:var(--muted)}.status-review{color:var(--ink)}.status-danger{color:var(--red)}",

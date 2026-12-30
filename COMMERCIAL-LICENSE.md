@@ -8,7 +8,7 @@ not supply an implementation-reuse exception.
 Payment purchases end-user access within the actual offer, not source rights.
 No source incorporation, redistribution, derivative product, self-hosted
 implementation, or template license is offered automatically. Any additional
-permission requires a separate written grant signed by Hayden Howard identifying
+permission requires a separate written grant signed by Hayden Kiley identifying
 the recipient, material, allowed actions, scope, and duration. There is no
 standing commitment to offer such a grant.
 

@@ -5,7 +5,7 @@
 | Domain | Current value | Compatibility rule |
 | --- | --- | --- |
 | Workspace storage namespace | `library-access-continuity-lab` v1 payload | Stable across product rename; exact snapshot validation |
-| IndexedDB | `library-access-continuity-lab`, database version 3 | Version 2 manifests/generations remain; upgrade adds an empty continuity-anchor store and never silently accepts a baseline |
+| IndexedDB | `library-access-continuity-lab`, database version 4 | Keeps v2 and v3 generations and existing anchor data, adds missing stores on older profiles and prevents v3 reads or writes after upgrade |
 | Catalog batch | `in-keeping/catalog-batch`, version 1 | Legacy root namespace accepted only through same exact contract |
 | Archive schema package | `in-keeping/archive-schema`, version 2 | `lacl-archive-schema` versions 1–2 accepted for bounded compatibility |
 | Service register | `in-keeping/service-register`, version 1 | Export-only independent register |
@@ -38,11 +38,20 @@ Application SemVer and these interchange/storage versions are independent. A for
 | `activeRevisionId` | safe ID, ≤128 | Must identify exactly one retained revision |
 | `revisions` | 1–20 `Revision` objects | Immutable retained state snapshots |
 | `incidents` | 0–500 `Incident` objects | Operational incident register |
+| `changeLinks` | optional 0–500 `ChangeLink` objects | Validated staff associations bound to the current workspace audit digest |
 | `evidenceAuthority` | optional 0–5,000 `EvidenceAuthorityRecord` objects | Content-bound operator dispositions; current workspaces use an array while legacy payloads may omit it |
 | `evidenceApplications` | optional 0–5,000 `EvidenceApplicationRecord` objects | One unique applied/not-applied result per linked decision; legacy payloads may omit it |
 | `audit` | 1–5,000 `AuditEvent` objects | Ordered linked event ledger; latest event binds non-audit state |
 
 The complete saved serialization is limited to 25 MiB. Unknown fields, prototype-related keys, invalid dates, duplicate IDs, unsupported enum values, impossible nested state, or an invalid audit chain reject the snapshot.
+
+## Change link
+
+Each `id` is a SHA-256 digest over the revision ID, revision digest, label, change timestamp, stage, optional incident ID, report selection and link timestamp. The combination of revision ID, stage and incident ID must be unique. The incident ID is either an exact existing reference or `null`. A link without an incident must have `report` set to true. The allowed stage keys are `source`, `normalize`, `discovery`, `request`, `auth` and `fulfillment`.
+
+The retained revision must match `revisionDigest`, `label` and `changedAt`. When the 20-revision window rotates, `retired` becomes true on references to the removed body. The workspace audit binds this state. A retained reference can still be reviewed and removed. It cannot restore a discarded body. `linkedAt` is the time the operator associated the change. All times are application observations.
+
+The field can be absent on legacy snapshots. Keeping the absent field out of the state digest preserves their exact audit calculation. A workspace backup with links requires a compatible reader. Restoring a backup does not restore output permissions or external proof.
 
 ## Revision
 

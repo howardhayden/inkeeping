@@ -1,0 +1,302 @@
+/* Let fields, lists and disclosure rows inherit the same reading size. */
+strong, b { font-weight: 440; }
+h1, h2, h3, h4 { font-weight: 340; letter-spacing: -.012em; }
+.main-area .queue-tools h1, .main-area .first-use h1 { font-weight: 300; }
+.app-shell { --soft-line: #4a50201c; --sheet: #f4f3ed; }
+input:is([type=checkbox],[type=radio]) {
+  width: 1.03rem;
+  height: 1.03rem;
+  min-height: 0;
+  flex: none;
+  margin: 0 .18rem 0 0;
+  box-shadow: none;
+  vertical-align: -.14em;
+  cursor: pointer;
+}
+label:has(> input:is([type=checkbox],[type=radio])) { cursor: pointer; }
+input[type=file] { padding: .25rem 0; min-width: 0; font-size: .9rem; background: none; border: 0; box-shadow: none; }
+input[type=file]::file-selector-button, .file-field input[type=file]::file-selector-button {
+  cursor: pointer;
+  margin: .1rem .65rem .18rem .1rem;
+  padding: .32rem .48rem;
+  background: none;
+  border: 0;
+  color: var(--mark);
+  text-decoration: underline;
+  text-underline-offset: .28em;
+  font: inherit;
+  font-weight: 395;
+  min-height: 2rem;
+}
+input:disabled, textarea:disabled, select:disabled { color: var(--muted); cursor: default; }
+details > summary { list-style: none; cursor: pointer; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::before {
+  content: "";
+  display: inline-block;
+  width: .57em;
+  height: .36em;
+  clip-path: polygon(0 0,100% 0,50% 100%);
+  margin-inline: .12em .68em;
+  vertical-align: .16em;
+  background: currentColor;
+  transform: rotate(-90deg);
+}
+details[open] > summary::before { transform: none; }
+@media (prefers-reduced-motion: no-preference) {
+  summary::before { transition: transform .16s ease; }
+}
+.edit-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: .48rem;
+  padding-block: .85rem;
+}
+.edit-actions > small { margin-inline-end: auto; color: var(--muted); font-size: .86rem; }
+.field-help, .source-preservation, .field-error { font-size: .91rem; line-height: 1.4; }
+@media (pointer: coarse), (max-width: 640px) {
+  .app-shell :is(button, summary, input:not([type=checkbox],[type=radio]), select, textarea, label:has(> input[type=checkbox])),
+  .app-shell input[type=file]::file-selector-button { min-height: 44px; }
+  .app-shell :is(input:not([type=checkbox],[type=radio]), textarea, select) { font-size: 1rem; }
+  .app-shell summary { align-content: center; }
+}
+@media (forced-colors: active) {
+  .app-shell :is(button,input,textarea,select) { border: 1px solid ButtonText; }
+  .app-shell button[aria-pressed=true] { border-color: Highlight; }
+}
+
+/* Readers keep the selected item and the draft in one pane. */
+.case-view .inspector {
+  container-type: inline-size;
+  scroll-padding-block: 1rem 5rem;
+}
+.case-view .inspector h2 { font-size: 1.67rem; font-weight: 320; margin-bottom: .86rem; }
+.case-view .case-kicker > span { font-size: .9rem; padding-inline: 0; background: none; color: var(--muted); }
+.case-view .case-kicker .eyebrow { font-size: .92rem; }
+.inspector-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .8rem .68rem;
+}
+.inspector-body > :is(section,form) { grid-column: 1/-1; min-width: 0; }
+.inspector-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .42rem;
+  align-items: center;
+  grid-column: 2;
+  grid-row: 1;
+}
+.inspector-sections {
+  grid-column: 1; grid-row: 1;
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  gap: .33rem;
+}
+.inspector-sections button.chain-action {
+  padding: .27rem .76rem;
+  min-height: 1.74rem;
+  flex: 1 auto;
+  border-radius: .43rem;
+  font-size: .9rem;
+  line-height: 1.3;
+  font-weight: 365;
+  color: #434940;
+}
+.inspector-content { border-top: 1px solid var(--soft-line); padding-top: .5rem; }
+.inspector-content .inspector-section { margin: 0; }
+.inspector-content .inspector-section h3 { margin: .3rem 0 .15rem; }
+.inspector-section .finding-item { padding: .8rem 0; }
+.finding-label { display: flex; align-items: baseline; flex-wrap: wrap; gap: .15rem 1.1rem; }
+.finding-label > span { font-size: .9rem; color: var(--muted); }
+.finding-label > span::first-letter { text-transform: uppercase; }
+.finding-label > [data-level="error"] { color: var(--red); font-weight: 430; }
+.inspector-section .finding-item strong { font-size: 1.05rem; }
+.inspector-section .finding-item small {
+  margin-top: .22rem;
+  font: 1rem/1.45 var(--book);
+  color: #515a4e;
+  text-wrap: pretty;
+}
+.finding-item > div > .chain-action, .finding-item .related-records .chain-action {
+  padding: .3rem .6rem;
+  min-height: 2rem;
+  margin: .45rem .36rem .16rem 0;
+}
+.finding-item .related-records { display: inline; }
+.finding-item .related-records span { display: block; margin-top: .35rem; }
+.inspector .record-block { border-color: var(--line); }
+.inspector .record-block > header h3 { font-size: 1rem; }
+.inspector .record-elements dd > span { font-size: .96rem; }
+.inspector .record-elements dt strong, .inspector .record-block > header span { font-size: .88rem; }
+.inspector .record-tools label { min-width: 0; }
+.inspector .note-form { margin: 0; }
+.inspector #handoff-note { scroll-margin-block: 2rem min(16dvh, 5rem); }
+.inspector .note-form button { margin: 0; }
+@media (max-height: 320px) {
+  .inspector .note-form .edit-actions { padding-block: .2rem; }
+  .inspector #handoff-note { scroll-margin-block: 1.7rem 3.4rem; }
+}
+.inspector .editor-fields { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.editor-fields .property-group + .property-group { margin-top: .9rem; }
+.access-checks { display: flex; align-items: center; gap: .35rem .88rem; flex-wrap: wrap; }
+.editor-fields .access-checks label:not(.property-row) { font-size: .93rem; min-height: 2.1rem; }
+#access-warning { color: var(--red); font-size: .92rem; line-height: 1.4; margin: 0 0 .2rem; }
+.correction-form .edit-actions .chain-action { margin-inline-end: auto; padding-inline: 0; }
+.inspector .edit-actions { position: sticky; bottom: 0; background: var(--canvas); }
+@media (max-height: 520px) {
+  .inspector .edit-actions { position: static; }
+}
+@container (max-width: 37rem) {
+  .inspector-body { display: flex; flex-direction: column; align-items: stretch; gap: .78rem; }
+  .inspector-sections { width: 100%; }
+  .inspector-tools { justify-content: start; }
+  .inspector-sections button.chain-action { padding-inline: .34rem; }
+  .inspector-content .record-comparison { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px), (pointer: coarse) {
+  .inspector-sections button.chain-action, .inspector-tools button.secondary-button,
+  .finding-item .related-records .chain-action, .finding-item > div > .chain-action { min-height: 44px; }
+}
+@media (max-width: 920px) {
+  .case-view .inspector { overflow: visible; scroll-padding-bottom: 0; }
+  .case-view .inspector .edit-actions { position: static; }
+}
+
+/* Changes keeps the history readable while inspecting an association. */
+.changes-view .revision-list, .change-inspector { container-type: inline-size; min-width: 0; }
+.changes-view .section-heading { min-height: 0; }
+.changes-view :is(#history-title,#config-title,.link-editor h2,.link-target strong) {
+  font-size: 1.48rem;
+  line-height: 1.24;
+  margin: 0;
+  font-weight: 325;
+  overflow-wrap: anywhere;
+}
+.changes-view .revision-list article { padding: .86rem .7rem; }
+.changes-view .revision-list article[data-selected=true] { background: var(--green-soft); border-color: transparent; border-radius: .64rem; }
+.changes-view .revision-heading { align-items: start; gap: .42rem; }
+.changes-view .current-label { background: transparent; letter-spacing: 0; text-transform: none; padding: 0; font-size: .85rem; }
+.changes-view .link-actions { gap: .46rem; }
+.changes-view .link-actions button { min-height: 2rem; padding: .32rem .78rem; font-size: .91rem; border-radius: .45rem; }
+.changes-view :is(.revision-id,.field-changes) > summary { font: 365 .9rem/1.36 Jost, sans-serif; color: var(--green); }
+.revision-list .field-changes dl { background: #fffefa96; padding: .6rem .84rem; }
+.change-inspector .config-form, .change-inspector .link-target { padding: 0; }
+.change-inspector #config-title { margin-bottom: .96rem; }
+.change-inspector .link-target > span { font-family: inherit; font-size: .96rem; }
+.change-inspector .link-target + .link-editor { margin-top: 1.1rem; padding-top: 1.18rem; border-top: 1px solid var(--line); }
+.change-inspector .link-form { margin-top: 1rem; padding: 0; background: none; }
+.link-form .report-check { margin: 0; padding-block: .7rem; }
+.link-form #link-help { margin: .9rem 0 0; font-size: .93rem; }
+.link-choice { display: block; margin-bottom: .54rem; color: var(--ink); }
+.link-form #link-help strong { display: block; margin-bottom: .36rem; color: var(--ink); }
+@media (min-width: 921px) {
+  .main-area:has(.changes-view) { padding: 0; scrollbar-gutter: auto; }
+  .main-area .changes-view { height: 100%; max-width: 92rem; }
+  .changes-view .changes-grid { grid-template-columns: minmax(0, 46%) minmax(0, 1fr); gap: 0; height: 100%; }
+  .changes-grid > :is(.revision-list,.change-inspector) {
+    height: 100%;
+    overflow: auto;
+    padding: clamp(1.25rem, 3.8dvh, 2.7rem) clamp(1rem, 2.1vw, 2.85rem) 1.75rem;
+    scroll-padding-block: 1rem;
+  }
+  .changes-view .revision-list { border-inline-end: 1px solid var(--line); }
+}
+@media (max-width: 920px) {
+  .changes-grid .change-inspector { grid-row: 1; margin-bottom: 1rem; }
+  .changes-grid[data-linking] .revision-list { display: none; }
+  .changes-grid .link-target { border: none; }
+  .changes-grid .revision-list { padding-top: .5rem; }
+  .changes-grid .link-form { scroll-margin-top: 5rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .inspector-content, .inspector-body > form, .link-editor { animation: read-in .15s ease-out; }
+}
+
+/* Choosing or dropping only stages a review. The disposition stays explicit. */
+.main-area[data-drop], .import-source[data-drop] {
+  outline: 2px solid var(--green);
+  outline-offset: -4px;
+  background-color: var(--green-soft);
+}
+.import-panel .panel-heading { align-items: center; overflow-wrap: anywhere; }
+.import-panel .panel-heading .icon-button { flex: none; }
+.import-panel .edit-actions { padding-bottom: .15rem; }
+.import-panel .source-preservation p { font-size: .91rem; }
+.import-panel .panel-heading h2 { font-weight: 315; font-size: 1.65rem; }
+.import-panel .import-source {
+  margin-block: 1rem .56rem;
+  padding: .8rem .86rem;
+  align-items: center;
+  gap: .5rem;
+  border-radius: .75rem;
+  background-color: var(--sheet);
+  color: var(--muted);
+  font-size: .94rem;
+}
+.import-panel .import-source button { margin-left: auto; }
+.choose-file { position: relative; display: inline-flex; cursor: pointer; }
+.choose-file span {
+  margin: 0;
+  color: var(--mark);
+  font-size: 1rem;
+  font-weight: 410;
+  line-height: 1.3;
+  padding: .42rem .5rem;
+  text-decoration: underline;
+  text-underline-offset: .28em;
+}
+.choose-file:focus-within { outline: solid 2px var(--green); outline-offset: 3px; border-radius: .45rem; }
+.choose-file input[type=file] { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
+.import-panel :is(.import-formats, .review-state, .import-review dd) { font-size: .94rem; }
+.import-panel :is(.import-formats, .file-digest, .source-recovery) summary { align-content: center; min-height: 2rem; color: var(--green); }
+.import-panel .import-review dl { grid-template-columns: minmax(0, 1fr) auto auto; gap: .85rem; margin-bottom: .15rem; }
+.import-panel .import-review dt { font-size: .86rem; text-transform: none; letter-spacing: 0; }
+.file-digest { font-size: .9rem; overflow-wrap: anywhere; }
+.evidence-disposition { container-type: inline-size; margin-top: .8rem; }
+.evidence-disposition .property-group { margin: 0; border: 0; padding-block: 0; }
+.evidence-disposition .property-row > span { font-size: .93rem; }
+.evidence-disposition .property-row select { font-size: .96rem; }
+.evidence-disposition :is(textarea,input,select) { min-width: 0; }
+@media (max-width: 560px) {
+  dialog.import-panel { margin-top: 2dvh; padding: .95rem; max-block-size: 96dvh; width: calc(100% - 1rem); }
+  .import-panel .import-source { flex-direction: row; justify-content: space-between; }
+  .import-source > span { display: none; }
+  .import-panel .import-source button { margin-left: 0; }
+  .choose-file span { min-height: 44px; align-content: center; }
+  .import-panel .import-review dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .import-review dl > :first-child { grid-column: 1/-1; }
+}
+@media (forced-colors: active) {
+  .choose-file span { border: 1px solid ButtonText; }
+}
+
+/* Keep the title next to the case it identifies, in the citation typeface. */
+.app-shell .case-view .chain-action.case-source {
+  display: block;
+  max-width: 100%;
+  margin: -.28rem 0 1rem;
+  padding: .13rem 0;
+  min-height: 1.72rem;
+  text-align: start;
+  font: italic 1.09rem/1.42 var(--book);
+  overflow-wrap: anywhere;
+}
+.app-shell .case-view :is(.related-case,.case-source), .app-shell .resume-copy .chain-action {
+  color: var(--mark);
+  text-decoration: underline dotted;
+  text-underline-offset: .23em;
+  text-decoration-thickness: 1px;
+}
+.case-view .related-cases { min-width: 0; max-width: 15rem; }
+.case-view .related-cases .related-case { display: block; text-align: left; overflow-wrap: anywhere; }
+.incident-trail .incident-as-of { font-variant-numeric: tabular-nums; }
+.main-area:has(> .resume-copy) { display: flex; flex-direction: column; }
+.main-area:has(> .resume-copy) > section { width: 100%; flex: 1 0 auto; height: auto; }
+.app-shell .notice-bar.resume-copy { justify-content: flex-start; flex-wrap: wrap; gap: 0 .7rem; }
+.app-shell .resume-copy .chain-action { background: transparent; padding-inline: 0; }
+.case-view .case-kicker > span { overflow-wrap: anywhere; }

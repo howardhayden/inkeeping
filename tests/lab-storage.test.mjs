@@ -61,9 +61,9 @@ function deleteDatabase() {
   });
 }
 
-function openDatabase() {
+function openDatabase(version = 4) {
   return new Promise((resolve, reject) => {
-    const request = globalThis.indexedDB.open(DATABASE, 3);
+    const request = globalThis.indexedDB.open(DATABASE, version);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(LEGACY_STORE)) db.createObjectStore(LEGACY_STORE);
@@ -218,6 +218,45 @@ async function corruptGeneration(id, generation) {
     return value;
   });
 }
+
+test("closing a blocking v3 tab cannot silently finish an upgrade already reported as blocked", async () => {
+  await deleteDatabase();
+  const prior = await openDatabase(3);
+  const client = await import("../app/lab-storage.ts?blocked-upgrade");
+  try {
+    await assert.rejects(client.listLocalWorkspaces(), /Close other tabs/);
+  } finally {
+    prior.close();
+  }
+  const unchanged = await openDatabase(3);
+  assert.equal(unchanged.version, 3);
+  unchanged.close();
+  assert.deepEqual(await client.listLocalWorkspaces(), []);
+  await assert.rejects(openDatabase(3), { name: "VersionError" });
+});
+
+test("the v4 fence preserves old data and stops a v3 reader from falling back over a linked save", async () => {
+  await deleteDatabase();
+  const first = await createBlankWorkspace("Upgrade example");
+  const v3 = await openDatabase(3);
+  const write = v3.transaction([LEGACY_STORE], "readwrite");
+  write.objectStore(LEGACY_STORE).put(first, "before-upgrade");
+  await transactionDone(write);
+  v3.close();
+  const tab = await import("../app/lab-storage.ts?upgrade-tab");
+  const [manifest] = await tab.listLocalWorkspaces();
+  const opened = await tab.openLocalWorkspace(manifest.id);
+  assert.deepEqual(opened.workspace, first);
+  assert.equal(opened.continuity.status, "unanchored");
+  const { linkChange } = await import("../app/lab-core.ts");
+  const linked = await linkChange(opened.workspace, {
+    revisionId: first.activeRevisionId, revisionDigest: first.revisions[0].digest,
+    stage: "auth", incidentId: null, report: true,
+  });
+  await tab.saveLocalWorkspace(manifest.id, linked, opened.token);
+  await assert.rejects(openDatabase(3), { name: "VersionError" });
+  assert.deepEqual((await tab.openLocalWorkspace(manifest.id)).workspace, linked);
+});
 
 test("legacy workspaces are claimed once and moved atomically across tabs", async () => {
   await deleteDatabase();

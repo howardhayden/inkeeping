@@ -43,7 +43,7 @@ The only network request required by the application is acquisition of its stati
 | Cloudflare Static Assets | Serve versioned HTML, CSS, JS, fonts, social card, response headers, robots, sitemap, and 404 | HTTP request metadata; no application request body/API | Platform logs/analytics according to account settings; no app workspace store |
 | React application | Navigation, editors, comparisons, import review, incidents, reports, operator status | Operator input and selected local files | In-memory working copy |
 | Web Crypto | SHA-256 digests, P-256 witness-signature verification, and random workspace IDs | Canonical state/source bytes and operator-supplied signed continuity material | None |
-| IndexedDB v3 | Named manifests, immutable manifest-bound generations, and separate local continuity anchors | Explicit save/create/baseline operations | Origin-scoped browser profile storage |
+| IndexedDB v4 | Named manifests, immutable manifest-bound generations, and separate local continuity anchors | Explicit save/create/baseline operations | Origin-scoped browser profile storage |
 | Browser file activation | Local open/download through Blob object URLs | Explicitly generated export/report/backup | Destination selected or handled by browser/OS |
 
 ## Components
@@ -74,6 +74,12 @@ The only network request required by the application is acquisition of its stati
 | `worker/sites-adapter.ts` | Checkpoint-only static asset pass-through with the same security headers |
 | `scripts/*` | Bounded install/build, artifact packaging, static-config validation, and explicit deploy commands |
 
+## System chain and staff links
+
+[System chain triage](SYSTEM_CHAIN.md) reads the working copy. `app/system-chain.ts` assigns stages from structured codes and categories, counts distinct active records, computes revision differences and restricts a displayed path to its selected endpoints. The Overview and the static Technical Report share that model. `app/system-chain-view.tsx` separates a transient preview from the filter, exposes the retained results and draws a path for the selected link. The SVG contours and glyphs in `app/chain-art.tsx` add no network or inline-style requirements.
+
+Linking and unlinking update the workspace ledger without a configuration revision. A saved generation includes all associations. Staff incident documents use only links for the requested incident. The Technical Report adds the selected change timeline inside its existing incident cell. The public projection has no link input.
+
 ## Import sequence
 
 ```text
@@ -103,6 +109,10 @@ one new revision only for admit-unverified
 Review does not mutate workspace state. A successful catalog or archival review is bound in memory to that exact review instance and every decision field. Consumption requires a complete disposition with claimed origin, custody note, role claim, rationale, policy reference, and explicitly untrusted browser time. Apply accepts only that unchanged object; a clone, mutation, or coherently substituted review is rejected and the file must be reviewed again. Apply also rechecks record shape, findings, destination IDs/identifiers, hierarchy, and complete-set invariants. Every valid explicit decision receives one linked application outcome. Reject, withdraw, destination conflict, and capacity failure preserve `not-applied`; success preserves `applied` plus the exact resulting revision ID/state digest. Source kind, reason, outcome, and disposition must agree. There is deliberately no local verified, trusted, or authoritative status. Every claim may be fabricated together, so structural success and operator disposition do not establish truth, custody, or completeness.
 
 ## Save and recovery sequence
+
+IndexedDB v3 readers reject link-bearing payloads and could otherwise offer a prior generation as recovery. Version 4 preserves the stores, manifests, payload bytes and anchors while excluding older clients. The opening check can upgrade the database before a user saves. A blocked upgrade reports the conflict and aborts if the lock subsequently clears. Close the other tabs, then reopen with the compatible client.
+
+After a committed save or rename, a failed readback leaves the new token in the session, clears prior proof and offers a fresh open. It cannot establish a checkpoint mismatch by itself. A failure to refresh the list is reported separately from the completed action.
 
 ```text
 explicit Save

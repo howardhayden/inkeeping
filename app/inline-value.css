@@ -1,0 +1,291 @@
+/* The value is the control. A branch is drawn once per property, including
+   its full wrapped height. Only the route to the active line takes ink. */
+.app-shell {
+  --branch: #9ca59d;
+  --trace: var(--mark);
+  --leaf: var(--mark);
+  --hint: #5c6257;
+  --cell: repeating-conic-gradient(from 77deg, #fff8 0 9%, transparent 9% 36%, #06291494 36% 58%, transparent 58% 100%) 0 0 / 3px 3px, #296045;
+}
+.property-group { min-width: 0; padding: 0; }
+.property-group .property-row, form label.property-row, .property-row {
+  display: grid;
+  grid-template-columns: minmax(7.45rem, 27%) minmax(0, 1fr);
+  position: relative;
+  align-items: baseline;
+  gap: 0 .94rem;
+  margin: 0;
+  padding: 0 0 0 1.56rem;
+  min-width: 0;
+  min-height: 2.85rem;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+.property-row::before, .property-row::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: .26rem;
+  width: .8rem;
+  box-sizing: border-box;
+  color: var(--branch);
+  pointer-events: none;
+}
+.property-row::before {
+  top: 0;
+  height: 1.4rem;
+  border-inline-start: 1px solid;
+  border-block-end: 1px solid;
+  border-end-start-radius: 0;
+}
+.property-row::after { inset-block: 1.13rem 0; border-inline-start: 1px solid; }
+.property-row:not(:has(~ .property-row))::after { display: none; }
+.property-row:is(:first-child, legend + label)::before { top: .48rem; height: .92rem; }
+.property-row:has(~ [data-trace])::before { border-inline-start-color: var(--trace); }
+.property-row[data-trace]::before,
+.property-row:has(~ [data-trace])::after { color: var(--trace); }
+.property-row[data-trace]::before { border-width: 0 0 2px 2px; width: .99rem; }
+.property-row > span:first-child {
+  margin: 0;
+  font: 400 .825rem/1.5 var(--mono);
+  color: var(--hint);
+  line-height: 1.4;
+}
+.property-row > span:first-child small { font-size: .84rem; color: var(--muted); }
+.property-row[data-trace] > span:first-child, .property-row:focus-within > span:first-child {
+  color: var(--leaf);
+}
+.property-row:has(> select, > input[type=checkbox]) { cursor: pointer; }
+.property-row:has(:disabled, [readonly]) { cursor: default; }
+.property-row:has(> input[type=checkbox]) { align-items: center; }
+.property-row:has(.access-checks) { align-items: baseline; }
+.property-row .access-checks { padding-block: .37rem; }
+.property-row .access-checks label { cursor: pointer; }
+
+.app-shell .inline-value {
+  display: grid;
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  margin: 0;
+  font: 365 1.065rem/1.43 "Jost", system-ui, sans-serif;
+  letter-spacing: .001em;
+  color: var(--ink);
+}
+.app-shell .inline-value :is(input,textarea), .value-line {
+  display: block;
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  font: inherit;
+  letter-spacing: inherit;
+  margin: 0;
+  padding: .62rem .9rem .62rem .35rem;
+  color: inherit;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  border-radius: .24rem;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  min-height: 2.8rem;
+}
+.value-line {
+  align-self: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+  pointer-events: none;
+  user-select: none;
+}
+.value-line::before { content: attr(data-content); }
+.value-line[data-content=""]::before { content: attr(data-prompt); color: var(--hint); font-weight: 320; }
+.inline-value.multiline .value-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 14rem;
+}
+.inline-value.multiline .value-line::before { content: attr(data-content) "\200b"; }
+.inline-value.multiline .value-line[data-content=""]::before { content: attr(data-prompt); }
+.app-shell .inline-value[data-end]:focus-within .value-line[data-content=""]::before { content: "\200b"; }
+.app-shell .inline-value :is(input,textarea) {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  resize: none;
+  caret-color: var(--leaf);
+  cursor: text;
+}
+.inline-value :is(input,textarea):not(:focus) { opacity: 0; }
+.app-shell .inline-value input:disabled { cursor: default; }
+.app-shell .inline-value:has(:disabled, [readonly]) { color: var(--muted); }
+.app-shell .inline-value:focus-within .value-line,
+.app-shell .inline-value:focus-within .value-line::before { color: transparent; }
+.app-shell .inline-value :is(input,textarea):focus {
+  outline: none;
+  color: var(--leaf);
+}
+.property-row:has(.inline-value :focus-visible) > span:first-child,
+.inline-entry:has(.inline-value :focus-visible) > span:first-child {
+  text-decoration: underline;
+  text-underline-offset: .28em;
+}
+.app-shell .inline-title input:focus-visible { text-decoration: underline; text-underline-offset: .2em; text-decoration-thickness: 1px; }
+.app-shell .inline-value :is(input,textarea):user-invalid { box-shadow: inset 0 -2px var(--red); }
+.property-row[data-trace] .inline-value,
+.inline-title[data-trace], .inline-entry[data-trace] .inline-value { color: var(--leaf); }
+.app-shell :is(.property-row, .inline-entry, .record-tools, .workspace-select, .document-picker, .archive-export) select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.8rem;
+  padding: .58rem .34rem;
+  font-size: 1.035rem;
+  font-weight: 365;
+  color: var(--ink);
+  border: 0;
+  border-radius: .23rem;
+  background: none;
+  box-shadow: none;
+  text-overflow: ellipsis;
+}
+.app-shell .property-row select:disabled { color: var(--muted); }
+.app-shell .property-row[data-trace] select:enabled { color: var(--leaf); }
+.app-shell .property-row select:focus-visible { outline-offset: -1px; }
+.inline-entry > span:first-child { margin-bottom: 0; }
+.inline-entry .inline-value { box-shadow: var(--search-depth); }
+.app-shell .inline-entry .inline-value :is(input, .value-line) { padding-inline-start: 0; }
+.value-line::after, .editable-text::after {
+  content: "";
+  display: inline-block;
+  vertical-align: baseline;
+  width: .43em;
+  height: .71em;
+  width: .62cap;
+  height: 1cap;
+  margin-inline: .15em -.6em;
+  background: var(--cell);
+  opacity: 0;
+}
+[data-trace] .inline-value:not(:has(:disabled, [readonly])):not(:focus-within) .value-line::after,
+[data-trace] .inline-value[data-end]:focus-within .value-line::after,
+.editable-text:is(:hover,:focus-visible)::after { opacity: 1; }
+.app-shell [data-trace] .inline-value[data-end]:focus-within :is(input,textarea) { caret-color: transparent; }
+
+@container (max-width: 24rem) {
+  .property-group .property-row, form label.property-row, .property-row {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: .6rem;
+  }
+  .property-row > span:first-child { font-size: .885rem; }
+  .property-row > span:first-child small { display: inline; padding-inline-start: .65rem; font-family: "Jost", system-ui, sans-serif; font-weight: 365; }
+  .app-shell .property-row :is(.inline-value input, .inline-value textarea, .value-line, select) { padding-inline-start: 0; padding-block: .24rem .54rem; }
+}
+@media (max-width: 520px) {
+  .property-group .property-row, form label.property-row, .property-row {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: .6rem;
+  }
+  .property-row > span:first-child { font-size: .885rem; }
+  .app-shell .property-row :is(.inline-value input, .inline-value textarea, .value-line, select) { padding-inline-start: 0; padding-block: .24rem .54rem; }
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .property-row::before, .property-row::after, .property-row > span:first-child { transition: color .16s, border-inline-start-color .16s, width .16s; }
+  .property-row:nth-child(2)::before, .property-row:nth-child(2)::after { transition-delay: .035s; }
+  .property-row:nth-child(3)::before, .property-row:nth-child(3)::after { transition-delay: .07s; }
+  .property-row:nth-child(n+4)::before, .property-row:nth-child(n+4)::after { transition-delay: .105s; }
+  [data-trace] .inline-value:not(:has(:disabled,[readonly])):not(:focus-within) .value-line::after,
+  [data-trace] .inline-value[data-end]:focus-within .value-line::after, .editable-text:is(:hover,:focus-visible)::after {
+    animation: cell-blink 1.05s steps(1,end) 4, cell-ink .4s steps(20,end) 10;
+  }
+}
+@keyframes cell-blink { 50% { opacity: 0; } }
+@keyframes cell-ink { to { background-position: 23px 8px, 0 0; } }
+@media (forced-colors: active) {
+  .app-shell .inline-value :is(input,textarea) { opacity: 1; outline: 1px solid CanvasText; }
+  .app-shell .inline-value :is(input,textarea):focus { outline: 2px solid Highlight; }
+  .app-shell [data-trace] .inline-value[data-end]:focus-within :is(input,textarea) { caret-color: auto; }
+  .value-line { visibility: hidden; }
+  .property-row[data-trace]::before { color: Highlight; }
+  .editable-text::after { display: none; }
+}
+
+/* Editable headings share the metrics and position of the reading title. */
+.inline-title { display: block; min-width: 0; width: 100%; }
+.app-shell .inline-title .inline-value, .app-shell .editable-text {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  line-height: 1.26;
+  text-align: start;
+}
+.app-shell .editable-text {
+  display: block;
+  background: none;
+  min-height: 0;
+  padding: 0 .65em 0 0;
+  border-radius: .15rem;
+  width: 100%;
+  cursor: text;
+}
+.app-shell .editable-text:enabled:hover { color: var(--leaf); background: none; }
+.app-shell .inline-title .inline-value :is(input,.value-line) {
+  min-height: 0;
+  padding: 0 .65em .13rem 0;
+}
+.app-shell .inline-title .value-line { white-space: pre-wrap; overflow-wrap: anywhere; }
+.app-shell .inline-title input:focus { height: 1.35em; }
+.app-shell .service-editor .record-kind { display: block; margin: 0 0 .46rem; }
+.app-shell .record-kind select {
+  width: auto;
+  max-width: 100%;
+  padding: .26rem .45rem .26rem 0;
+  min-height: 2rem;
+  font: 390 .98rem/1.3 "Jost", system-ui, sans-serif;
+  color: var(--leaf);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.app-shell .service-editor-heading > div { flex: 1 1 16rem; min-width: 0; }
+.services-view .service-editor h2 { font-size: 1.65rem; font-weight: 315; }
+.service-editor .service-editor-heading { padding-top: 2rem; align-items: baseline; }
+.service-editor .service-editor-heading p:not(.eyebrow) { font-size: .92rem; max-width: none; margin-top: .7rem; }
+.services-view .service-editor > .property-group { margin-block: 0 .45rem; }
+.service-editor .property-row[data-edited] > span { font-weight: 365; }
+.service-editor .property-row[data-edited] > span:first-child::after {
+  content: " *";
+  font-family: var(--mono);
+  color: var(--green);
+}
+.more-values { margin: .54rem 0 .84rem; }
+.more-values > summary {
+  color: var(--green);
+  font-size: .96rem;
+  align-content: center;
+  min-height: 2.75rem;
+  padding: .4rem 0;
+  overflow-wrap: anywhere;
+}
+.more-values > summary small { font-size: .89rem; color: var(--muted); margin-inline-start: .65rem; }
+@container (max-width: 28rem) {
+  .more-values > summary small { display: block; margin: .2rem 0 0 1.24rem; }
+}
+.inspector-body > .incident-values, .inspector-body > .note-form { padding-top: .63rem; }
+.inspector-body .incident-trail { margin-top: .35rem; }
+.inspector-body .correction-form > h2 { margin-top: .42rem; }
+.inspector-body:has(.correction-form) { display: block; }
+.inspector-body .note-form { animation: none; }
+.inspector .editor-fields .property-group + .property-group { margin-top: 0; }
+
+/* At rest a fine dotted baseline distinguishes editable text from citations.
+   Leave the native caret and composition underline clear while typing. */
+.app-shell .inline-value:not(:focus-within,:has(:disabled,[readonly])) .value-line::before,
+.app-shell button.editable-text:enabled {
+  text-decoration: underline dotted #879284;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .18em;
+}
+.app-shell button.editable-text:enabled:is(:hover,:focus-visible),
+.app-shell [data-trace] .inline-value:not(:focus-within,:has(:disabled,[readonly])) .value-line::before {
+  text-decoration-style: solid;
+  text-decoration-color: currentColor;
+}
