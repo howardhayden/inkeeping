@@ -216,14 +216,17 @@ test("revision → incident → technical timeline survives save, reload and unl
   const p = await start(t);
   await sample(p);
   await nav(p, 6);
-  await p.getByLabel("Proxy prefix").fill("https://route.example.org/login?url=");
+  const nextPrefix = "https://route.example.org/login?url=";
+  await p.getByLabel("Proxy prefix").fill(nextPrefix);
   await click(p, "Apply changes");
   await p.locator(".revision-list article").nth(1).waitFor();
   const revision = p.locator(".revision-list article").first();
   const id = await revision.getAttribute("id");
   await revision.locator(".field-changes summary").click();
-  assert.match(await text(p, ".field-changes"), /proxy.example.org/);
-  assert.match(await text(p, ".field-changes"), /route.example.org/);
+  assert.deepEqual(await revision.locator(".field-changes dd").allTextContents(), [
+    "Beforehttps://proxy.example.org/login?url=",
+    "After" + nextPrefix,
+  ]);
   await revision.getByRole("button", { name: /Link change/ }).click();
   assert.equal(await p.locator("#link-stage").inputValue(), "auth");
   await p.locator(".link-form select").last().selectOption("ACL-01");
