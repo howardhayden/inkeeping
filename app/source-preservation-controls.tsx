@@ -15,7 +15,7 @@ export function PreservationDownload({ file, error }: { file: File | null; error
           setMessage("The download could not start. Try downloading the package again.");
         }
       }}>Download preservation package</button>
-      <p>Includes the exact original file and this review. Download before leaving or selecting another source; workspace backups do not include it. Plaintext, not encrypted.</p>
+      <p>Save the original file and review together before leaving or choosing another file. This package is unencrypted and separate from workspace backups.</p>
     </>}
     {error && <p className="field-error" role="alert">Preservation unavailable: {error}</p>}
     {message && <p role="status">{message}</p>}

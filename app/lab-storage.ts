@@ -27,7 +27,9 @@ const LEGACY_STORE = "workspaces";
 const MANIFEST_STORE = "workspace-manifests";
 const GENERATION_STORE = "workspace-generations";
 const CONTINUITY_STORE = "workspace-continuity-anchors";
-const DB_VERSION = 3;
+// Readers at v3 reject link-bearing snapshots and can mistake a valid save
+// for a broken generation. Fence them out without rewriting existing bytes.
+const DB_VERSION = 4;
 const CHANGE_CHANNEL = "in-keeping-local-workspaces";
 
 export const MAX_LOCAL_WORKSPACES = 50;
@@ -1010,17 +1012,27 @@ async function claimLegacyWorkspace(key: IDBValidKey, id: string, workspace: Wor
 function openDatabase(): Promise<IDBDatabase> {
   if (typeof indexedDB === "undefined") return Promise.reject(new Error("Browser-local workspace storage is unavailable."));
   return new Promise((resolve, reject) => {
+    let blocked = false;
     const request = indexedDB.open(DATABASE, DB_VERSION);
     request.onupgradeneeded = () => {
+      if (blocked) { request.transaction?.abort(); return; }
       const db = request.result;
       if (!db.objectStoreNames.contains(LEGACY_STORE)) db.createObjectStore(LEGACY_STORE);
       if (!db.objectStoreNames.contains(MANIFEST_STORE)) db.createObjectStore(MANIFEST_STORE, { keyPath: "id" });
       if (!db.objectStoreNames.contains(GENERATION_STORE)) db.createObjectStore(GENERATION_STORE, { keyPath: ["workspaceId", "generation"] });
       if (!db.objectStoreNames.contains(CONTINUITY_STORE)) db.createObjectStore(CONTINUITY_STORE, { keyPath: "workspaceId" });
     };
-    request.onsuccess = () => { const db = request.result; db.onversionchange = () => db.close(); resolve(db); };
+    request.onsuccess = () => {
+      const db = request.result;
+      if (blocked) { db.close(); return; }
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
     request.onerror = () => reject(storageError(request.error));
-    request.onblocked = () => reject(new Error("Close other tabs using this site before upgrading local workspace storage."));
+    request.onblocked = () => {
+      blocked = true;
+      reject(new Error("Close other tabs using this site before upgrading local workspace storage."));
+    };
   });
 }
 

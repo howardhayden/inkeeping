@@ -1,3 +1,4 @@
+import { describePath, incidentTimeline, isStage, type ChangeLink, type LinkChoice } from "./system-chain.ts";
 import { validateArchiveSchema, validateArchiveSet, validateArchiveUnit, verifyArchiveImportReviewBinding, type ArchiveImportReview, type ArchiveSchema, type ArchiveUnit } from "./archival-schemas.ts";
 import { makeServiceRecord, serviceDefinition, validateServiceRecords, type ServiceRecord, type ServiceValue } from "./service-register.ts";
 import { reviewPublicHttpsUrl } from "./public-url.ts";
@@ -34,6 +35,7 @@ export const MAX_RECORDS = 1000;
 export const MAX_SOURCE_ELEMENTS = 1024;
 export const MAX_AUDIT_EVENTS = 5000;
 export const MAX_INCIDENTS = 500;
+export const MAX_CHANGE_LINKS = 500;
 export const MAX_INCIDENT_NOTES = 500;
 
 const MARCXML_NS = "http://www.loc.gov/MARC21/slim";
@@ -142,6 +144,8 @@ export type Finding = {
   severity: FindingSeverity;
   code: string;
   recordId?: string;
+  /** All participants in a multi-record check, including the primary record. */
+  recordIds?: string[];
   label: string;
   detail: string;
 };
@@ -206,6 +210,8 @@ export type Workspace = {
   activeRevisionId: string;
   revisions: Revision[];
   incidents: Incident[];
+  /** Absent on earlier snapshots. Never synthesize links on restore. */
+  changeLinks?: ChangeLink[];
   /** Explicit local dispositions of reviewed evidence; never an authority claim. */
   evidenceAuthority?: EvidenceAuthorityRecord[];
   /** Content-bound outcomes linking evidence decisions to attempted application. */
@@ -688,35 +694,44 @@ export function assessActiveEvidence(workspace: Workspace): ActiveEvidenceAssess
 
 export function checkRecords(records: CatalogRecord[], maximum = Number.POSITIVE_INFINITY): Finding[] {
   const findings: Finding[] = [];
+  const occurrences = new Map<string, number>();
+  function addFinding(severity: FindingSeverity, code: string, recordId: string, label: string, detail: string, recordIds?: string[]) {
+    // Number occurrences across the entire check before filtering or paging.
+    // Two different failing values for the same field must never share a key.
+    const key = `${code}:${recordId}`;
+    const occurrence = (occurrences.get(key) ?? 0) + 1;
+    occurrences.set(key, occurrence);
+    findings.push({ id: `${key}:${occurrence}`, severity, code, recordId, label, detail, ...(recordIds ? { recordIds } : {}) });
+  }
   const ids = new Map<string, string[]>();
   const titles = new Map<string, string[]>();
   const recordIds = new Map<string, number>();
 
   for (const record of records) {
     recordIds.set(record.id, (recordIds.get(record.id) ?? 0) + 1);
-    if (!record.title.trim()) addFinding(findings, "error", "TITLE_MISSING", record.id, "Title missing", "Add a title before publishing.");
-    if (!SAFE_ID.test(record.id)) addFinding(findings, "error", "ID_INVALID", record.id, "Identifier is not safe", "Use 1–128 letters, numbers, dots, colons, underscores, or hyphens.");
-    if (record.suppressed && record.publicVisible) addFinding(findings, "error", "SUPPRESSION_LEAK", record.id, "Suppressed record is public", "Remove it from the public projection.");
-    if (record.availability === "Available" && !record.requestable && record.location !== "Online") addFinding(findings, "warning", "REQUEST_MISMATCH", record.id, "Available item is not requestable", "Trace item status, location, patron context, and request policy.");
-    if (record.format === "Video" && record.source.trace["336$b"] === "txt" && record.source.trace["338$b"] === "cr") addFinding(findings, "warning", "FORMAT_CONFLICT", record.id, "Format conflicts with RDA fields", "Prefer controlled content, media, and carrier fields over the local code.");
+    if (!record.title.trim()) addFinding("error", "TITLE_MISSING", record.id, "Title missing", "Add a title before publishing.");
+    if (!SAFE_ID.test(record.id)) addFinding("error", "ID_INVALID", record.id, "Identifier is not safe", "Use 1–128 letters, numbers, dots, colons, underscores, or hyphens.");
+    if (record.suppressed && record.publicVisible) addFinding("error", "SUPPRESSION_LEAK", record.id, "Suppressed record is public", "Remove it from the public projection.");
+    if (record.availability === "Available" && !record.requestable && record.location !== "Online") addFinding("warning", "REQUEST_MISMATCH", record.id, "Available item is not requestable", "Trace item status, location, patron context, and request policy.");
+    if (record.format === "Video" && record.source.trace["336$b"] === "txt" && record.source.trace["338$b"] === "cr") addFinding("warning", "FORMAT_CONFLICT", record.id, "Format conflicts with RDA fields", "Prefer controlled content, media, and carrier fields over the local code.");
 
     const seenIdentifierKeys = new Set<string>();
     for (const identifier of record.identifiers) {
       const normalized = normalizeIdentifier(identifier);
       const exactKey = `${identifier.scheme}:${normalized}`;
-      if (seenIdentifierKeys.has(exactKey)) addFinding(findings, "error", "IDENTIFIER_DUPLICATE", record.id, "Duplicate stable identifier", `${exactKey} is repeated within the record.`);
+      if (seenIdentifierKeys.has(exactKey)) addFinding("error", "IDENTIFIER_DUPLICATE", record.id, "Duplicate stable identifier", `${exactKey} is repeated within the record.`);
       seenIdentifierKeys.add(exactKey);
-      if (identifier.scheme === "isbn" && !validIsbn(normalized)) addFinding(findings, "warning", "ISBN_INVALID", record.id, "ISBN checksum fails", identifier.value);
-      if (identifier.scheme === "doi" && !/^10\.\d{4,9}\/[\w.()/:;-]+$/i.test(normalized)) addFinding(findings, "warning", "DOI_INVALID", record.id, "DOI is malformed", identifier.value);
+      if (identifier.scheme === "isbn" && !validIsbn(normalized)) addFinding("warning", "ISBN_INVALID", record.id, "ISBN checksum fails", identifier.value);
+      if (identifier.scheme === "doi" && !/^10\.\d{4,9}\/[\w.()/:;-]+$/i.test(normalized)) addFinding("warning", "DOI_INVALID", record.id, "DOI is malformed", identifier.value);
     }
 
     const doiClaims = stableDoiClaims(record);
-    if (doiClaims.size > 1) addFinding(findings, "warning", "IDENTITY_CARRIER_CONFLICT", record.id, "Contradictory DOI identity carriers", `The record asserts ${[...doiClaims].sort().join(", ")} across typed identifiers, URI identifiers, or DOI resolver links.`);
+    if (doiClaims.size > 1) addFinding("warning", "IDENTITY_CARRIER_CONFLICT", record.id, "Contradictory DOI identity carriers", `The record asserts ${[...doiClaims].sort().join(", ")} across typed identifiers, URI identifiers, or DOI resolver links.`);
     for (const key of stableIdentityClaims(record)) ids.set(key, [...(ids.get(key) ?? []), record.id]);
 
     for (const link of record.links) {
       const result = validatePublicUrl(link);
-      if (!result.ok) addFinding(findings, "error", "URL_UNSAFE", record.id, "Unsafe access URL", result.reason);
+      if (!result.ok) addFinding("error", "URL_UNSAFE", record.id, "Unsafe access URL", result.reason);
     }
 
     const titleKey = normalizeTitle(record.title);
@@ -724,13 +739,13 @@ export function checkRecords(records: CatalogRecord[], maximum = Number.POSITIVE
   }
 
   for (const [identifier, recordIds] of ids) {
-    if (recordIds.length > 1) addFinding(findings, "error", "IDENTIFIER_DUPLICATE", recordIds[0], "Duplicate stable identifier", `${identifier} appears in ${recordIds.join(", ")}.`);
+    if (recordIds.length > 1) addFinding("error", "IDENTIFIER_DUPLICATE", recordIds[0], "Duplicate stable identifier", `${identifier} appears in ${recordIds.join(", ")}.`, recordIds);
   }
   for (const [title, recordIds] of titles) {
-    if (recordIds.length > 1) addFinding(findings, "notice", "TITLE_DUPLICATE", recordIds[0], "Possible duplicate edition", `${recordIds.length} records normalize to “${title}”.`);
+    if (recordIds.length > 1) addFinding("notice", "TITLE_DUPLICATE", recordIds[0], "Possible duplicate edition", `${recordIds.length} records normalize to “${title}”.`, recordIds);
   }
   for (const [recordId, count] of recordIds) {
-    if (count > 1) addFinding(findings, "error", "RECORD_ID_DUPLICATE", recordId, "Duplicate record identifier", `${recordId} occurs ${count} times in the same record set.`);
+    if (count > 1) addFinding("error", "RECORD_ID_DUPLICATE", recordId, "Duplicate record identifier", `${recordId} occurs ${count} times in the same record set.`);
   }
   return Number.isFinite(maximum) ? findings.slice(0, Math.max(0, maximum)) : findings;
 }
@@ -850,7 +865,7 @@ export async function reviewImport(file: File): Promise<ImportReview> {
     ? "No records were found; the import cannot be applied."
     : base.blocked
     ? `${base.records.length} records reviewed; errors must be corrected before apply.`
-    : `${base.records.length} records ready for review and apply.`;
+    : `${base.records.length} ${base.records.length === 1 ? "record" : "records"} ready for review.`;
   if (!base.blocked) importReviewBindings.set(base, await importReviewBinding(base));
   return base;
 }
@@ -952,7 +967,7 @@ export async function applyImport(workspace: Workspace, review: ImportReview, di
     ...workspace,
     updatedAt: createdAt,
     activeRevisionId: revision.id,
-    revisions: retainRevisions(workspace.revisions, revision),
+    ...retainRevisions(workspace, revision),
     evidenceAuthority: [...(workspace.evidenceAuthority ?? []), authorityRecord],
     evidenceApplications: [
       ...(workspace.evidenceApplications ?? []),
@@ -995,7 +1010,7 @@ export async function updateConfig(workspace: Workspace, config: LabConfig): Pro
       ...workspace,
       updatedAt: createdAt,
       activeRevisionId: revision.id,
-      revisions: retainRevisions(workspace.revisions, revision),
+      ...retainRevisions(workspace, revision),
     },
     "Update configuration",
     revision.id,
@@ -1032,7 +1047,7 @@ export async function updateCatalogRecord(workspace: Workspace, recordId: string
   const records = current.records.map((record) => record.id === recordId ? updated : record);
   const createdAt = new Date().toISOString();
   const revision: Revision = { id: makeId("REV"), parentId: current.id, createdAt, label: `Correct ${recordId}`, digest: await revisionStateDigest(records, current.config, current.archiveSchemas ?? [], current.archiveUnits ?? [], current.serviceRecords ?? []), records, config: structuredClone(current.config), archiveSchemas: structuredClone(current.archiveSchemas ?? []), archiveUnits: structuredClone(current.archiveUnits ?? []), serviceRecords: structuredClone(current.serviceRecords ?? []) };
-  return appendAudit({ ...workspace, updatedAt: createdAt, activeRevisionId: revision.id, revisions: retainRevisions(workspace.revisions, revision) }, "Correct catalog record", recordId, "accepted");
+  return appendAudit({ ...workspace, updatedAt: createdAt, activeRevisionId: revision.id, ...retainRevisions(workspace, revision) }, "Correct catalog record", recordId, "accepted");
 }
 
 export async function upsertArchiveSchema(workspace: Workspace, schema: ArchiveSchema): Promise<Workspace> {
@@ -1150,7 +1165,7 @@ export async function applyArchiveImport(workspace: Workspace, source: ArchiveIm
     ...workspace,
     updatedAt: createdAt,
     activeRevisionId: revision.id,
-    revisions: retainRevisions(workspace.revisions, revision),
+    ...retainRevisions(workspace, revision),
     evidenceAuthority: [...(workspace.evidenceAuthority ?? []), authorityRecord],
     evidenceApplications: [...(workspace.evidenceApplications ?? []), application],
   }, "Apply archival import as unverified evidence", authorityTarget, "accepted");
@@ -1184,7 +1199,7 @@ async function serviceRevision(workspace: Workspace, current: Revision, serviceR
     digest: await revisionStateDigest(records, config, archiveSchemas, archiveUnits, serviceRecords),
     records, config, archiveSchemas, archiveUnits, serviceRecords,
   };
-  return appendAudit({ ...workspace, updatedAt: createdAt, activeRevisionId: revision.id, revisions: retainRevisions(workspace.revisions, revision) }, action, target, "accepted");
+  return appendAudit({ ...workspace, updatedAt: createdAt, activeRevisionId: revision.id, ...retainRevisions(workspace, revision) }, action, target, "accepted");
 }
 
 export async function renameWorkspace(workspace: Workspace, name: string, action = "Rename workspace", target?: string): Promise<Workspace> {
@@ -1321,7 +1336,7 @@ async function archiveRevision(workspace: Workspace, current: Revision, archiveS
   const createdAt = new Date().toISOString();
   const records = structuredClone(current.records), config = structuredClone(current.config), serviceRecords = structuredClone(current.serviceRecords ?? []);
   const revision: Revision = { id: makeId("REV"), parentId: current.id, createdAt, label: cleanText(label, 180), digest: await revisionStateDigest(records, config, archiveSchemas, archiveUnits, serviceRecords), records, config, archiveSchemas, archiveUnits, serviceRecords };
-  return appendAudit({ ...workspace, updatedAt: createdAt, activeRevisionId: revision.id, revisions: retainRevisions(workspace.revisions, revision) }, action, target, "accepted");
+  return appendAudit({ ...workspace, updatedAt: createdAt, activeRevisionId: revision.id, ...retainRevisions(workspace, revision) }, action, target, "accepted");
 }
 
 export async function rollbackTo(workspace: Workspace, revisionId: string): Promise<Workspace> {
@@ -1346,12 +1361,51 @@ export async function rollbackTo(workspace: Workspace, revisionId: string): Prom
       ...workspace,
       updatedAt: createdAt,
       activeRevisionId: revision.id,
-      revisions: retainRevisions(workspace.revisions, revision),
+      ...retainRevisions(workspace, revision),
     },
     "Restore revision",
     target.id,
     "rolled-back",
   );
+}
+
+function associationKey(choice: LinkChoice) {
+  return JSON.stringify([choice.revisionId, choice.stage, choice.incidentId]);
+}
+
+function validateLinkChoice(choice: LinkChoice, incidentIds: Set<string>) {
+  if (!isStage(choice.stage)) throw new Error("Choose a valid change stage.");
+  if (choice.incidentId !== null && !incidentIds.has(choice.incidentId)) throw new Error("The selected incident is no longer present.");
+  if (typeof choice.report !== "boolean" || (!choice.report && choice.incidentId === null)) {
+    throw new Error("Choose an incident or the Technical report.");
+  }
+}
+
+// The revision body may rotate out. Its exact reference and the operator's
+// choice remain stable across retention, audit rollover and recovery.
+function linkIdentity(link: Omit<ChangeLink, "id">) {
+  const { revisionId, revisionDigest, label, changedAt, linkedAt, incidentId, stage, report } = link;
+  return digestValue({ revisionId, revisionDigest, label, changedAt, linkedAt, incidentId, stage, report });
+}
+
+export async function linkChange(workspace: Workspace, choice: LinkChoice): Promise<Workspace> {
+  const { revisionId, revisionDigest, stage, incidentId, report } = choice;
+  const revision = workspace.revisions.find((item) => item.id === revisionId);
+  if (!revision || revision.digest !== revisionDigest) throw new Error("The selected change is no longer available. Review the revision again.");
+  validateLinkChoice(choice, new Set(workspace.incidents.map((incident) => incident.id)));
+  const links = workspace.changeLinks ?? [];
+  if (links.length >= MAX_CHANGE_LINKS) throw new Error("Change link capacity reached. Review existing links before adding another.");
+  if (links.some((link) => associationKey(link) === associationKey(choice))) throw new Error("This change and stage are already linked to that destination. Remove the existing link to change its report selection.");
+  const linkedAt = new Date().toISOString();
+  const reference = { revisionId, revisionDigest, label: revision.label, changedAt: revision.createdAt, stage, incidentId, report, linkedAt, retired: false };
+  const link = { ...reference, id: await linkIdentity(reference) };
+  return appendAudit({ ...workspace, updatedAt: linkedAt, changeLinks: [...links, link] }, "Link change", link.id, "accepted");
+}
+
+export async function unlinkChange(workspace: Workspace, linkId: string): Promise<Workspace> {
+  const changeLinks = workspace.changeLinks?.filter((link) => link.id !== linkId);
+  if (!changeLinks || changeLinks.length === workspace.changeLinks?.length) throw new Error("That change link is no longer present.");
+  return appendAudit({ ...workspace, updatedAt: new Date().toISOString(), changeLinks }, "Unlink change", linkId, "accepted");
 }
 
 export async function updateIncident(
@@ -1597,6 +1651,16 @@ export function makeOperationalDocument(workspace: Workspace, kind: DocumentKind
       "- [ ] Imported data retention and deletion are understood.",
     ],
   };
+  if (incident && (kind === "incident-ticket" || kind === "postmortem")) {
+    const timeline = incidentTimeline(incident, workspace.changeLinks);
+    if (timeline.some((item) => item.link)) {
+      sections[kind].push("", "## Change timeline", "Recorded associations only. Browser times and stage order cannot establish causation.", "");
+      for (const { at, event, link } of timeline) {
+        const detail = link ? ` · ${md(link.revisionId)} · ${md(link.revisionDigest)} · ${md(describePath(link, incident))} · linked ${md(link.linkedAt)}${link.retired ? " · revision body retired" : ""}` : "";
+        sections[kind].push(`- ${md(at)} · ${md(event)}${detail}`);
+      }
+    }
+  }
   return [...common, ...sections[kind], "", "Review trigger: configuration, schema, vendor target, or policy change."].join("\n");
 }
 
@@ -1667,7 +1731,7 @@ export async function verifyAudit(workspace: Workspace): Promise<boolean> {
 export async function validateWorkspaceSnapshot(value: unknown): Promise<Workspace> {
   inspectJson(value, 0);
   const root = asObject(value, "Saved workspace must be an object.");
-  exactKeys(root, ["schema", "version", "name", "createdAt", "updatedAt", "activeRevisionId", "revisions", "incidents", "evidenceAuthority", "evidenceApplications", "audit"]);
+  exactKeys(root, ["schema", "version", "name", "createdAt", "updatedAt", "activeRevisionId", "revisions", "incidents", "changeLinks", "evidenceAuthority", "evidenceApplications", "audit"]);
   if (root.schema !== LAB_SCHEMA || root.version !== LAB_VERSION) throw new Error("Saved workspace version is unsupported.");
   if (cleanWorkspaceName(readString(root.name, 120, "workspace name")) !== root.name) throw new Error("Workspace name is not in canonical form.");
   readDate(root.createdAt, "createdAt");
@@ -1739,6 +1803,33 @@ export async function validateWorkspaceSnapshot(value: unknown): Promise<Workspa
     readString(incident.nextAction, 500, "nextAction");
     readBoolean(incident.synthetic, "synthetic");
   });
+
+  if (root.changeLinks !== undefined) {
+    if (!Array.isArray(root.changeLinks) || root.changeLinks.length > MAX_CHANGE_LINKS) throw new Error("Change link limit exceeded.");
+    const seen = new Set<string>();
+    const references = new Map<string, string>();
+    for (const item of root.changeLinks) {
+      const entry = asObject(item, "Change link must be an object.");
+      exactKeys(entry, ["id", "revisionId", "revisionDigest", "changedAt", "label", "incidentId", "stage", "report", "linkedAt", "retired"]);
+      const link = entry as ChangeLink;
+      validateLinkChoice(link, incidentIds);
+      if (!SAFE_ID.test(readString(link.revisionId, 128, "change revision")) || !/^[a-f0-9]{64}$/.test(readString(link.revisionDigest, 64, "change digest"))) throw new Error("Invalid linked revision.");
+      readString(link.label, 180, "change label");
+      readDate(link.changedAt, "change time");
+      readDate(link.linkedAt, "link time");
+      readBoolean(link.retired, "retired change");
+      const revision = (root.revisions as Revision[]).find((item) => item.id === link.revisionId);
+      if (revision ? link.retired || revision.digest !== link.revisionDigest || revision.label !== link.label || revision.createdAt !== link.changedAt
+        : !link.retired || root.revisions.length !== 20) throw new Error("Change link does not match its retained revision.");
+      const ref = JSON.stringify([link.revisionDigest, link.label, link.changedAt]);
+      if (references.has(link.revisionId) && references.get(link.revisionId) !== ref) throw new Error("Conflicting change references.");
+      references.set(link.revisionId, ref);
+      if (link.id !== await linkIdentity(link)) throw new Error("Change link identity mismatch.");
+      const key = associationKey(link);
+      if (seen.has(key)) throw new Error("Duplicate change link.");
+      seen.add(key);
+    }
+  }
 
   const evidenceByRecordDigest = new Map<string, EvidenceAuthorityRecord>();
   if (root.evidenceAuthority !== undefined) {
@@ -1851,10 +1942,15 @@ function validateStoredServiceRecords(value: unknown): void {
   validateServiceRecords(structuredClone(value) as ServiceRecord[]);
 }
 
-function retainRevisions(previous: Revision[], revision: Revision): Revision[] {
-  const retained = [...previous.slice(-19).map((item) => structuredClone(item)), revision];
+function retainRevisions(workspace: Workspace, revision: Revision) {
+  const retained = [...workspace.revisions.slice(-19).map((item) => structuredClone(item)), revision];
   if (retained[0]?.parentId && !retained.some((item) => item.id === retained[0].parentId)) retained[0].parentId = null;
-  return retained;
+  const removed = workspace.revisions.length === 20 ? workspace.revisions[0].id : null;
+  if (removed && workspace.changeLinks?.some((link) => link.revisionId === removed)) {
+    const changeLinks = workspace.changeLinks.map((link) => link.revisionId === removed ? { ...link, retired: true } : link);
+    return { revisions: retained, changeLinks };
+  }
+  return { revisions: retained };
 }
 
 function archiveSchemaStructure(schema: ArchiveSchema): string {
@@ -1915,6 +2011,7 @@ function workspaceStateValue(workspace: Workspace) {
     activeRevisionId: workspace.activeRevisionId,
     revisions: workspace.revisions,
     incidents: workspace.incidents,
+    ...(workspace.changeLinks !== undefined ? { changeLinks: workspace.changeLinks } : {}),
     ...(workspace.evidenceAuthority !== undefined ? { evidenceAuthority: workspace.evidenceAuthority } : {}),
     ...(workspace.evidenceApplications !== undefined ? { evidenceApplications: workspace.evidenceApplications } : {}),
   };
@@ -3538,10 +3635,6 @@ function marcFormat(trace: Record<string, string>, genres: string[], declaredGen
   return "Book";
 }
 
-function addFinding(findings: Finding[], severity: FindingSeverity, code: string, recordId: string | undefined, label: string, detail: string): void {
-  const occurrence = findings.filter((item) => item.code === code && item.recordId === recordId && item.label === label && item.detail === detail).length + 1;
-  findings.push({ id: `${code}:${recordId ?? "workspace"}:${occurrence}`, severity, code, recordId, label, detail });
-}
 
 function severityRank(severity: FindingSeverity): number {
   return severity === "error" ? 0 : severity === "warning" ? 1 : 2;

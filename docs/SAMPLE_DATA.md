@@ -2,7 +2,7 @@
 
 IN KEEPING starts with a blank working copy. It does not preload catalog records, archival descriptions, service records, incidents, schemas, or institutional configuration.
 
-**Sample data** is an explicit action on the import screen. Selecting it asks before replacing a changed working copy, then opens a separate in-memory sample workspace. It is never merged into the current workspace and is not saved into a local slot unless the operator deliberately creates or replaces one through the normal storage workflow.
+Choose **Explore sample data** on the empty Overview or **Sample data** in Import. The [System chain walkthrough](SYSTEM_CHAIN.md) follows a mapping edit into a discovery incident. Selecting it asks before replacing a changed working copy, then opens a separate in-memory sample workspace. It is never merged into the current workspace and is not saved into a local slot unless the operator deliberately creates or replaces one through the normal storage workflow.
 
 ## Contents
 

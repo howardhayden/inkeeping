@@ -1,0 +1,357 @@
+/* Shelf's prompt, Timeline's switch and the small branch under its chooser.
+   Keep native elements responsible for the interaction and accessible name. */
+.app-shell :is(.inspector-sections,.queue-switch) button.chain-action {
+  color: #515b54;
+  background: none;
+  font: 400 .82rem/1.5 var(--mono);
+  border-radius: 3px;
+  text-underline-offset: .28em;
+}
+.app-shell .inspector-sections button.chain-action { padding-inline: .44rem; }
+.app-shell :is(.inspector-sections,.queue-switch) button:is([aria-pressed=true],:hover,:focus-visible) {
+  color: var(--mark);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+@container queue (max-width: 26rem) {
+  .app-shell .queue-switch button.chain-action { font-size: .76rem; }
+}
+@container (max-width: 22rem) {
+  .app-shell .inspector-sections button.chain-action { font-size: .76rem; padding-inline: .18rem; }
+}
+button.chain-action:not(.editable-text,.pane-toggle), summary {
+  text-underline-offset: .28em;
+  text-decoration-thickness: 1px;
+}
+.app-shell button:is(.secondary-button,.danger-button,.text-button,.chain-action):enabled:is(:hover,:focus-visible):not(.editable-text),
+.app-shell summary:is(:hover,:focus-visible) {
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-color: currentColor;
+}
+.app-shell button.secondary-button:enabled:is(:hover,:focus-visible) { color: var(--mark); }
+.app-shell :is(.change-link,.revision-heading,.finding-item,.link-actions) .chain-action {
+  color: var(--mark);
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+}
+.app-shell :is(button,summary,select):focus-visible { outline-offset: 1px; }
+.app-shell :is(.inspector-sections,.queue-switch) .chain-action:focus-visible { outline-offset: -1px; }
+.app-shell .jump-toggle kbd { color: var(--muted); }
+@container (max-width: 28rem) {
+  .correction-form .edit-actions > :is(small,.chain-action) {
+    flex-basis: 100%;
+    justify-content: start;
+  }
+}
+
+/* The cursor occupies no layout width. The whole label remains a target. */
+button:where(:not([class]),.secondary-button,.danger-button,.text-button):enabled::after {
+  content: "";
+  display: inline-block;
+  width: .54em;
+  height: .72em;
+  height: 1cap;
+  margin: 0 -.68em 0 .14em;
+  vertical-align: baseline;
+  background: var(--cell);
+  opacity: 0;
+}
+button:where(:not([class]),.secondary-button,.danger-button,.text-button):enabled:is(:hover,:focus-visible)::after { opacity: 1; }
+
+/* One very soft shadow defines a search prompt even when empty. */
+.app-shell input[type=search], .quick-field input {
+  appearance: none;
+  border-radius: 0;
+  border: none;
+  box-shadow: var(--search-depth);
+  color: var(--ink);
+  text-align: center;
+  caret-color: var(--mark);
+  background: none;
+}
+.app-shell input[type=search]:focus, .quick-field input:focus {
+  color: var(--mark);
+  box-shadow: 0 6px 7px -7px #194c13b8;
+}
+.app-shell input[type=search]:focus-visible { outline: 1px solid var(--mark); outline-offset: 2px; }
+.app-shell .filter-bar input[type=search] { font-size: 1rem; }
+.app-shell .filter-bar label:has(select) > span { font: .8125rem/1.5 var(--mono); }
+.app-shell .filter-bar label:has(select) select { padding-inline-start: 0; font-size: .98rem; }
+.app-shell .service-index > select { padding-inline-start: .7rem; font-size: 1.03rem; color: var(--mark); }
+.app-shell .property-row input[type=search] { text-align: start; }
+.app-shell select {
+  color: var(--mark);
+  min-width: 0;
+  max-width: 100%;
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+  box-shadow: none;
+  text-overflow: ellipsis;
+}
+.app-shell select:is(:hover,:focus-visible):enabled {
+  color: var(--mark);
+  text-decoration: underline;
+  text-underline-offset: .28em;
+}
+.app-shell select:disabled { color: var(--muted); }
+.app-shell .property-row select { color: var(--mark); }
+.app-shell .property-row select:focus-visible { outline-offset: -2px; }
+.app-shell :is(input,select,textarea):user-invalid { box-shadow: inset 0 -2px var(--red); }
+
+@media (forced-colors: none) {
+  .app-shell input[type=checkbox] {
+    appearance: none;
+    inline-size: 3.1ch;
+    block-size: 1.1rem;
+    min-width: 3.1ch;
+    min-height: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    display: inline-grid;
+    place-content: center;
+    font: 400 .86rem/1 var(--mono);
+    color: #636d65;
+    vertical-align: -.18em;
+  }
+  .app-shell input[type=checkbox]::before { content: "[ ]" / ""; white-space: pre; }
+  .app-shell input[type=checkbox]:checked::before { content: "[×]" / ""; color: var(--mark); }
+  .app-shell input[type=checkbox]:disabled { opacity: .65; }
+  .app-shell label:has(input[type=checkbox]:enabled):hover { color: var(--mark); }
+  .app-shell input[type=checkbox]:focus-visible { outline: 1px solid var(--mark); }
+  .app-shell select:focus-visible {
+    outline: none;
+    text-decoration-line: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: .28em;
+  }
+}
+
+/* An unstyled native picker is the fallback. Both halves opt in together.
+   Keep the UA's top layer, anchor placement, typeahead and form semantics. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  .app-shell select, .app-shell select::picker(select) { appearance: base-select; }
+  .app-shell select {
+    display: inline-flex;
+    field-sizing: content;
+    width: fit-content;
+    flex: 0 1 auto;
+    justify-self: start;
+    align-items: center;
+    justify-content: start;
+    gap: .43em;
+    text-align: start;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .app-shell .filter-bar select { flex: 0 1 auto; }
+  .app-shell select::picker-icon {
+    content: "";
+    background-color: currentColor;
+    display: inline-block;
+    inline-size: .56em;
+    block-size: .36em;
+    flex: none;
+    margin: 0;
+    clip-path: polygon(0 0,100% 0,50% 100%);
+  }
+  .app-shell select:open::picker-icon { transform: rotate(180deg); }
+  .app-shell select:open { text-decoration: none; }
+  .app-shell select::picker(select) {
+    min-inline-size: min(14rem, 100vw - 1.5rem);
+    inline-size: max-content;
+    max-inline-size: min(25rem, 100vw - 1.5rem);
+    max-block-size: min(31.25rem, 100dvh - 2rem);
+    margin-block: .25rem;
+    padding: .18rem;
+    border: none;
+    border-radius: 3px;
+    background: transparent;
+    box-shadow: 0 6px 26px #182c191a;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    font: 400 .83rem/1.5 var(--mono);
+  }
+  .app-shell select optgroup {
+    display: block;
+    padding: 0;
+    background: #f4f2e9;
+    font: 500 .8rem/2 var(--mono);
+    color: #565d57;
+  }
+  .app-shell select option {
+    display: flex;
+    gap: 0;
+    align-items: baseline;
+    justify-content: start;
+    position: relative;
+    min-height: 2.75rem;
+    padding: .76rem 1.5rem .74rem 2.5rem;
+    background: #fffefbf5;
+    border-radius: 3px;
+    font: 400 .83rem/1.5 var(--mono);
+    color: var(--ink);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .app-shell select option + option { margin-top: .375rem; }
+  .app-shell select option::checkmark { display: none; }
+  .app-shell select option:checked {
+    color: var(--mark);
+    text-decoration: underline;
+    text-underline-offset: .28em;
+  }
+  .app-shell select option:disabled { color: var(--muted); cursor: default; }
+  .app-shell select:not([data-navigating]) option:hover:enabled,
+  .app-shell select:is([data-navigating],:not(:has(option:hover))) option:focus:enabled { color: var(--mark); background: #fffffc; }
+  .app-shell select option:focus-visible {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: .28em;
+    outline: none;
+  }
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .app-shell select::picker(select) { backdrop-filter: blur(5px); }
+    /* Keep the trigger in focus while the rows behind the menu recede. */
+    :is(.record-browser,.service-index):has(select:open) :is(.service-record-list,.record-list),
+    :is(form,.editor-fields,.property-group,.more-values):has(select:open)
+      > :not(select,:has(select:open),.sr-only) { filter: blur(3px); }
+    @media (prefers-reduced-motion: no-preference) {
+      :is(.service-record-list,.record-list,.property-row,.property-group,.edit-actions,.more-values) {
+        transition: filter .22s ease;
+      }
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    .app-shell select::picker-icon { transition: transform .21s cubic-bezier(.22,1,.36,1); }
+    /* Reveal the menu without moving the text. Release hit testing as
+       soon as the native picker closes, even if it is still visible. */
+    @supports (transition-behavior: allow-discrete) {
+      .app-shell select::picker(select) {
+        clip-path: inset(0 0 100%);
+        pointer-events: none;
+        transition: clip-path .18s cubic-bezier(.3,0,.4,1),
+          display .18s allow-discrete, overlay .18s allow-discrete;
+      }
+      .app-shell select:open::picker(select) {
+        clip-path: inset(-2rem);
+        pointer-events: auto;
+        transition: clip-path .24s cubic-bezier(.22,1,.36,1);
+      }
+      @starting-style {
+        .app-shell select:open::picker(select) { clip-path: inset(0 0 100%); }
+      }
+      /* WebKit removes the implicit anchor with the top layer. Keep the
+         closing picker aligned to its own trigger until the cut finishes. */
+      @supports (anchor-scope: --choice) and (not (overlay: auto)) {
+        .app-shell select {
+          anchor-name: --choice;
+          anchor-scope: --choice;
+        }
+        .app-shell select::picker(select) {
+          position-anchor: --choice;
+          display: block;
+          visibility: hidden;
+          transition: clip-path .18s cubic-bezier(.3,0,.4,1), visibility 0s linear .18s;
+        }
+        .app-shell select:open::picker(select) {
+          visibility: visible;
+          transition: clip-path .24s cubic-bezier(.22,1,.36,1);
+        }
+      }
+      /* Immediately reveal the highlighted item on keyboard traversal. */
+      .app-shell select:open[data-navigating]::picker(select) { transition: none; }
+    }
+  }
+}
+
+/* The chooser and Find draw their stem through the open gaps. */
+.app-shell select option::before, .quick-list [role=option]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 1.25rem;
+  inset-block: -.375rem 0;
+  width: .8rem;
+  color: var(--stem);
+  background:
+    linear-gradient(currentColor 0 0) 0 1.75rem / 100% 1px no-repeat,
+    linear-gradient(currentColor 0 0) 0 0 / 1px 100% no-repeat;
+  pointer-events: none;
+}
+.app-shell select option:first-child::before, .quick-list [role=option]:first-child::before { clip-path: inset(.93rem 0 0); }
+.app-shell select option:last-child::before, .quick-list [role=option]:last-child::before { height: calc(1.75rem + 1px); }
+.app-shell select:not([data-navigating]) option:has(~ option:hover)::before,
+.app-shell select:is([data-navigating],:not(:has(option:hover))) option:has(~ option:focus)::before,
+.quick-list [role=option]:has(~ [aria-selected=true])::before { color: var(--mark); }
+.app-shell select:not([data-navigating]) option:hover:enabled::before,
+.app-shell select:is([data-navigating],:not(:has(option:hover))) option:focus:enabled::before,
+.quick-list [aria-selected=true]::before {
+  color: var(--mark);
+  filter: drop-shadow(.7px 0 currentColor);
+}
+.app-shell select option::after, .quick-list [role=option] > span > bdi::after {
+  content: "";
+  display: inline-block;
+  vertical-align: baseline;
+  flex: none;
+  width: .6em;
+  height: 1cap;
+  margin: 0 -.9em 0 .3em;
+  background: var(--cell);
+  opacity: 0;
+}
+.app-shell select:not([data-navigating]) option:enabled:hover::after,
+.app-shell select:is([data-navigating],:not(:has(option:hover))) option:focus::after,
+.quick-list [aria-selected=true] > span > bdi::after { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  button:where(:not([class]),.secondary-button,.danger-button,.text-button):enabled:is(:hover,:focus-visible)::after,
+  .app-shell select:not([data-navigating]) option:enabled:hover::after,
+  .app-shell select:is([data-navigating],:not(:has(option:hover))) option:focus::after,
+  .quick-list [aria-selected=true] > span > bdi::after {
+    animation: cell-blink 1.05s steps(1,end) 4, cell-ink .4s steps(20,end) 10;
+  }
+  .app-shell select option::before, .quick-list [role=option]::before { transition: color .16s, filter .16s; }
+}
+/* Animate the native content box, leaving the summary's focus ring in
+   place. A direct jump to a field must always reveal it in the same frame. */
+@media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  @supports selector(details::details-content) and (interpolate-size: allow-keywords) and (transition-behavior: allow-discrete) {
+    .app-shell details::details-content {
+      interpolate-size: allow-keywords;
+      display: none;
+      block-size: 0;
+      overflow: clip;
+      pointer-events: none;
+      transition: block-size .2s cubic-bezier(.22,1,.36,1),
+        content-visibility .2s allow-discrete, display .2s allow-discrete;
+    }
+    .app-shell details[open]::details-content {
+      display: block;
+      block-size: auto;
+      overflow: visible;
+      pointer-events: auto;
+      transition: block-size .24s cubic-bezier(.22,1,.36,1),
+        overflow 0s .24s allow-discrete;
+    }
+    @starting-style {
+      .app-shell details[open]::details-content { block-size: 0; overflow: clip; }
+    }
+    /* On WebKit, Tab could otherwise focus an input while its disclosure
+       was finishing its exit, leaving focus on the document afterwards. */
+    .app-shell[data-advance] details:not([open])::details-content,
+    .app-shell details[open]:has(> :not(summary):focus-within)::details-content {
+      transition: none;
+    }
+  }
+}
+@media (forced-colors: active) {
+  .app-shell details > summary::before { transition: none; }
+  .app-shell select, .app-shell select::picker(select) { appearance: auto; }
+  .app-shell :is(input[type=search],.quick-field input,select,input[type=checkbox]) { border: 1px solid ButtonText; }
+  .app-shell :is(button,summary,input,select,textarea):focus-visible { outline: 2px solid Highlight; }
+  .app-shell button:enabled::after { background: none; }
+}

@@ -1,0 +1,78 @@
+/* Releasing a sheet should give control back immediately. Keep the glass on
+   the window, separate from the native dialog's focus and hit testing. */
+@media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  @supports selector(:has(dialog[open])) {
+    .app-shell::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 101;
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      background: #20342326;
+      transition: opacity .16s ease-out, visibility 0s .16s;
+    }
+    .app-shell:has(dialog[open])::after {
+      visibility: visible;
+      opacity: 1;
+      transition: opacity .17s ease-out;
+    }
+    .app-shell dialog::backdrop { background: transparent; backdrop-filter: none; }
+    @media (prefers-reduced-transparency: no-preference) {
+      .app-shell::after { backdrop-filter: blur(3px); }
+    }
+  }
+  .app-shell dialog:is(.quick-open,.import-panel)[open] {
+    animation: set-sheet .19s cubic-bezier(.18,.74,.24,1) both;
+  }
+  @keyframes set-sheet {
+    from { opacity: .68; clip-path: inset(0 0 5% 0 round 3px); }
+    to { opacity: 1; clip-path: inset(-6rem); }
+  }
+  .app-shell :is(.service-row,.record-row,.archive-unit,.schema-row,.property-row > span,.inline-value) {
+    transition: background-color .16s ease-out, color .14s ease-out;
+  }
+  .app-shell :is(.property-row, .inline-entry) [data-edit]::after {
+    animation: mark-value .7s ease-out;
+  }
+  @keyframes mark-value {
+    from { transform: scaleX(.05); }
+    25% { transform: scaleX(1); }
+    to { opacity: 0; }
+  }
+}
+
+/* One line of feedback for Return and Escape. The native field keeps the
+   caret and the command for applying the entire form stays separate. */
+.inline-value[data-edit]::after {
+  content: "";
+  position: absolute;
+  inset: auto 12% .24rem .35rem;
+  height: 1px;
+  background: var(--mark);
+  transform-origin: left;
+  opacity: .65;
+  pointer-events: none;
+}
+.inline-value[data-edit=restored]::after { transform-origin: right; background: var(--hint); }
+@media (hover: hover) {
+  .app-shell .main-area :is(.service-row,.record-row,.archive-unit,.schema-row):enabled:not(.selected):hover {
+    background: #f2f0e7;
+    color: var(--mark);
+  }
+  .app-shell :is(.service-row,.record-row,.archive-unit,.schema-row,.plain-row):enabled:is(:hover,:focus-visible) strong {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: .23em;
+  }
+  .app-shell .view-item:enabled:hover span { color: var(--mark); }
+  .app-shell .property-row[data-trace]:not(:focus-within,:has(:disabled,[readonly])) > span:first-child {
+    text-decoration: underline dotted;
+    text-underline-offset: .25em;
+  }
+}
+@media (forced-colors: none) {
+  .app-shell button:is(.service-row,.record-row,.archive-unit,.schema-row,.chain-action,.secondary-button):enabled:active,
+  .app-shell .quick-list [role=option]:active { box-shadow: inset 0 0 0 100vmax #39593612; }
+}

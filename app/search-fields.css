@@ -1,0 +1,89 @@
+.list-search { position: relative; display: flex; align-items: center; min-width: 0; }
+.app-shell .list-search input[type=search] { text-align: start; min-width: 0; width: 100%; margin: 0; padding-inline: .25rem; }
+.app-shell .list-search input[type=search]:not(:placeholder-shown) { text-align: start; padding-inline-end: 2.3rem; }
+.app-shell .list-search input::-webkit-search-cancel-button { appearance: none; }
+.app-shell .clear-search {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block: 0;
+  width: 2.1rem;
+  color: var(--muted);
+  background: none;
+  font: 350 1.2rem/1 Jost, system-ui, sans-serif;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  text-decoration: none;
+}
+.app-shell .clear-search:is(:hover,:focus-visible) { color: var(--mark); background: var(--green-soft); outline-offset: -2px; }
+.list-search input, .quick-field input { transition: box-shadow .18s ease, color .12s; }
+.app-shell :is(.list-search,.quick-field) input:is(:hover,:focus) { box-shadow: 0 5px 6px -6px #194c13b0; }
+.app-shell :is(.record-row,.quick-list) mark {
+  color: inherit;
+  background: #eadebd99;
+  text-decoration: underline;
+  text-decoration-color: #806336;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .19em;
+}
+@media (forced-colors: active) {
+  .app-shell :is(.record-row,.quick-list) mark { background: Mark; color: MarkText; }
+}
+
+.quick-prompt {
+  display: flex;
+  align-items: center;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.app-shell .quick-prompt input { width: 100%; text-align: start; }
+.app-shell .quick-prompt input:not(:placeholder-shown) { text-align: start; padding-inline-end: 2.25rem; }
+.quick-open .quick-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .05rem .85rem;
+  color: var(--muted);
+  font-size: .88rem;
+  padding: .42rem 1.3rem .8rem;
+  overflow-wrap: anywhere;
+}
+.quick-pages { display: flex; gap: 1.1rem; margin-inline-start: auto; }
+.quick-pages button { padding: .15rem 0; font: inherit; }
+.quick-list [role=option] { background: transparent; }
+.quick-list [aria-selected=true] { background: #e6ede3; color: var(--mark); }
+.quick-list [aria-selected=false][data-preview=true] { background: #f2efe5; color: var(--mark); }
+.quick-list [data-preview=true]::before { color: var(--mark); }
+@media (max-height: 400px) {
+  .quick-open .quick-foot { padding-block: .22rem; font-size: .81rem; }
+  .quick-pages { gap: .7rem; }
+  .quick-list [role=option] { padding-block: .45rem; }
+  .quick-list { padding-block: .25rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .quick-list [role=option], .clear-search {
+    transition: background-color .14s ease-out, color .14s ease-out;
+  }
+}
+
+.record-row .matched-by { display: block; margin-block-start: .15rem; color: var(--mark); }
+.app-shell .quick-foot .quick-example {
+  margin-inline-start: auto;
+  padding: .15rem 0;
+  min-height: 1.8rem;
+  text-decoration: underline dotted;
+  font: inherit;
+  text-align: start;
+  white-space: normal;
+}
+.quick-list [role=option]:has(~ [data-preview=true])::before { color: var(--mark); }
+@media (max-height: 420px), (max-width: 430px) {
+  .quick-foot:has(.quick-example) [role=status] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  .app-shell .quick-foot .quick-example { margin-inline-start: 0; }
+}

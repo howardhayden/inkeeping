@@ -7,14 +7,15 @@ import path from "node:path";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const licenseId = "LicenseRef-Hayden-Proprietary-1.1";
-const licenseName = "Hayden Howard Proprietary Product and Source License 1.1";
-const canonicalLicenseHash = "07b7734eb4da7c79ffdd32d4641ab64eea1922e8149ebf50c430e5f54657628c";
+const licenseName = "Hayden Kiley Proprietary Product and Source License 1.1";
+const canonicalLicenseHash = "7b083fc60cd6e9785a147131c5dbf2a13a3324352acb77b32faa973f359b4746";
 const copySpecificNotice =
   "Permissions validly attached to earlier distributed copies remain governed by their own terms and do not automatically attach to later copies or snapshots.";
 const baselineParent = "f45b1fb1b64011c44a3c85cd1307745517d0a7d6";
 const permissiveCutoff = "1019e26582c9f676b1184ef6ced42adea65b732b";
 const baselineCommit = "a9915ad36b43759e32dbe46befc09bd64743dcfb";
 const historicalHashes = new Map([
+  ["LICENSES/HISTORICAL/Hayden-Proprietary-1.1-2026-09-23.txt", "07b7734eb4da7c79ffdd32d4641ab64eea1922e8149ebf50c430e5f54657628c"],
   ["LICENSES/HISTORICAL/Hayden-Proprietary-1.0-2026-09-23.txt", "822ce196a020ed2d4e3f077af3f2b49f11f8fc57e4310f3b32ac7cdb461054a0"],
   ["LICENSES/MIT-2026-08-24.txt", "f1ae5d3c15dc06b1cadeabb6c55e1abf095275554875c1d40df41d870f797d72"],
   ["LICENSES/PolyForm-Noncommercial-1.0.0.txt", "ffcca38841adb694b6f380647e15f17c446a4d1656fed51a1e2041d064c94cc8"],
@@ -45,6 +46,7 @@ requirePolicy(normalizedLicense.includes("machine-learning model training, fine-
 requirePolicy(normalizedLicense.includes(copySpecificNotice), "copy-specific historical boundary is missing from LICENSE");
 
 const licensing = read("LICENSING.md").replace(/\s+/g, " ");
+requirePolicy(licensing.includes(licenseName), "LICENSING.md title drifted");
 requirePolicy(licensing.includes(licenseId), "LICENSING.md current identifier drifted");
 requirePolicy(licensing.includes(copySpecificNotice), "copy-specific historical boundary is missing from LICENSING.md");
 
@@ -75,6 +77,10 @@ requirePolicy(lock.license === licenseId, "lockfile top-level license identifier
 requirePolicy(lock.packages?.[""]?.license === licenseId, "lockfile root-package license identifier drifted");
 
 const citation = read("CITATION.cff");
+requirePolicy(citation.includes("family-names: Kiley\n    given-names: Hayden"), "citation author drifted");
+requirePolicy(read("index.html").includes('<meta name="author" content="Hayden Kiley"'), "product author drifted");
+requirePolicy(read("NOTICE").includes("Copyright (c) 2026 Hayden Kiley."), "copyright notice drifted");
+requirePolicy(read("COMMERCIAL-LICENSE.md").includes("signed by Hayden Kiley"), "commercial permission contact drifted");
 requirePolicy(citation.includes(`license: ${licenseId}`), "citation license metadata drifted");
 requirePolicy(citation.includes("cite this software project and the exact commit"), "citation does not require commit-specific identification");
 requirePolicy(!citation.includes("date-released:"), "citation falsely identifies the prospective baseline as a historical release");

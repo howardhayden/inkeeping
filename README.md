@@ -6,9 +6,15 @@ It is not a game, simulation, ILS, ERM, archival management system, preservation
 
 The name describes the work rather than a product category. “In keeping” joins custodial responsibility, continuity, and fitness to context without turning the project into an acronym. The legacy storage namespace remains stable so earlier browser-local work is not stranded by the name.
 
+## First use
+
+Choose **Explore sample data** to practice. Try a stage on Overview to narrow the issue list. Findings come from record checks. Incidents are problems staff track. Choose **Find** and type `Coastal adaptation` to see the catalog record and its incident together. You can also enter a service title, an archival reference or work terms such as `subscriptions` or `conservation`. Every view has a short **Guide**.
+
+Text with a dotted underline can be edited in place or selected as a command. Applying an edit or adding a link changes the open tab. To keep the work, choose **Save workspace…** beside the change confirmation. Name the copy and wait for confirmation before closing the tab. To return, open **Saved workspaces** in the same browser profile and choose the copy by name. [Follow an incident through the workspace](docs/SYSTEM_CHAIN.md).
+
 ## Operating model
 
-Startup is blank. **Sample data** is available only from Import and is never loaded implicitly. A working copy begins in memory. The operator creates a named workspace before IndexedDB persistence begins, and every later save is explicit.
+Startup is blank. Choose **Explore sample data** on the empty Overview or **Sample data** in Import. Both require an explicit action. A working copy begins in memory. The operator creates a named workspace before IndexedDB persistence begins, and every later save is explicit.
 
 ```text
 untrusted file → bounded parser → quarantine review → explicit evidence disposition
@@ -20,9 +26,14 @@ untrusted file → bounded parser → quarantine review → explicit evidence di
 
 Every successful catalog, archival, or workspace-backup review requires an explicit `admit-unverified`, `reject`, or `withdraw` disposition. The decision binds the selected source, structural review and canonical payload digest, parser profile, entity scope, and the operator's claimed origin/custody, role, rationale, policy reference, and browser-clock time. A separate content-bound application record says whether that exact decision was applied or not applied, why, and—when applied—which revision ID and state digest resulted. Reject, withdraw, destination conflict, and capacity refusal therefore remain in the workspace instead of disappearing merely because no content revision was created. These decisions deliberately have no local “verified,” “trusted,” or “authoritative” state. `admit-unverified` is the only disposition that can apply an import or replace the working session with a reviewed backup. A withdrawal cannot launder retained active content; historical decisions remain reportable even after their scoped content is removed.
 
-The interface uses the restrained design language of hah.dev: Jost, paper and ink, hairline structure, numbered navigation, monospace structural cues, green accepted state, and red blocking or destructive state. Jost is self-hosted under the included [SIL Open Font License](public/fonts/OFL.txt).
+The workbench uses one window with a numbered sidebar, toolbar and reading panes. Light Jost, green text commands, fine underlines and branching menus follow hah.dev. Dropdowns keep native selection, keyboard and validation behavior. Browsers without customizable select support use their own pickers. **Find** (⌘K or Ctrl+K) searches the seven views, catalog records, incidents, service entries and archival descriptions in the working copy. **Back** and **Forward** follow the views visited in this tab since loading the app. Drop one file onto the empty Overview or use **Import** to review it. **Continue** opens the decision form. **Back to review** keeps the draft. The [System chain](docs/SYSTEM_CHAIN.md) groups six stages into three pairs beside the issue list. Two short strokes and the word **Blocked** identify an interruption. The flow can be paused. Jost is self-hosted under the included [SIL Open Font License](public/fonts/OFL.txt).
+
+Records, Services, Archives and Incidents share a resizable list and inspector. Click a title, service value, or incident next action to edit it in place. Return finishes a single line and keeps focus there. Escape restores the value on entry or at the last single-line Return. Other drafts stay intact. **Edit record** and **Update incident** also open their editors. In an editor, ⌘Return or Ctrl+Enter applies a change to this tab after validation. Use ⌘S or Ctrl+S to open workspace options and explicitly save in this browser. **Guide** includes keyboard instructions for the current view.
 
 ## Implemented surface
+
+- Overview starts with **Blocking** when the queue includes both blockers and other issues. Select **All** for the complete list, **Findings** or **Incidents** for one kind, or choose a stage in the System chain. Focus a stage to highlight matching rows. Use Up and Down to move through the list, open a result to inspect its evidence, then return to the highlighted row.
+- Link revisions to incidents or the staff Technical report in **06 Changes**. The incident timeline shows the path and timing for the selected association.
 
 - Source preservation: catalog and archival reviews offer a native package containing exact source bytes and the complete review. Import can reopen it, verify digests and recover the original file. Packages must be downloaded separately from workspace backups; see [source preservation](docs/SOURCE_PRESERVATION.md).
 
@@ -31,7 +42,7 @@ The interface uses the restrained design language of hah.dev: Jost, paper and in
 - Archival records: versioned custom schemas for description, accession, authority, agent, repository, digital object, rights, event, subject, and location records using 16 explicit field kinds.
 - Archival exchange: EAD 4.0, EAD3, EAD 2002, AtoM description CSV, an ArchivesSpace archival-object crosswalk CSV, DCTAP, and a lossless schema package.
 - Operating registers: 16 typed records across Collections, Electronic Resources, Discovery, Preservation/Conservation, Technical Services, Special Collections/Archives, Data Services, and Rare Books/Manuscripts.
-- State: 20 retained revisions, 5,000 linked audit events, 500 incidents, 50 named local workspaces, optimistic multi-tab concurrency, a current and one prior internally validated, manifest-digest-bound generation, and explicit recovery.
+- State: 20 retained revisions, 5,000 linked audit events, 500 incidents, 500 change links, 50 named local workspaces, optimistic multi-tab concurrency, a current and one prior internally validated, manifest-digest-bound generation, and explicit recovery.
 - Documents: system inventory, configuration register, incident ticket, vendor escalation, change request, postmortem, rollback runbook, access-control matrix, continuity checklist, Technical Report HTML, Public Notice HTML, and a full workspace backup.
 
 Catalog review and the Technical Report preserve two complete catalog blocks: **Original input** (bounded reconstructed source evidence) and **New output** (the canonical catalog record). Archive and service sections instead label **Entered active values** and **Canonical active record** because those models do not retain a separate per-record original-source version. The Technical Report renders the active workspace state and revision/audit indexes; it is not a complete historical record and does not establish authenticity, custody, or evidentiary completeness.
@@ -124,7 +135,7 @@ Repository policy is in [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURI
 ## Licensing
 
 IN KEEPING is proprietary under the
-[`Hayden Howard Proprietary Product and Source License 1.1`](LICENSE)
+[`Hayden Kiley Proprietary Product and Source License 1.1`](LICENSE)
 (`LicenseRef-Hayden-Proprietary-1.1`). An Official Product may be used only
 within its intentionally offered free scope or a purchased entitlement. Public
 source availability permits inspection under the controlling terms, not a

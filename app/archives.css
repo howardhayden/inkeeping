@@ -1,0 +1,203 @@
+/* Keep the active schema and its hierarchy together beside one inspector. */
+.main-area:has(.archives-view) { padding: 0; scrollbar-gutter: auto; }
+.main-area > .archives-view { height: 100%; max-width: 92rem; }
+.archives-view .archive-layout {
+  position: relative;
+  height: 100%;
+  grid-template-columns: var(--list-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0;
+  border: 0;
+  padding: 0;
+}
+.archives-view .archive-layout.is-empty { grid-template-columns: minmax(0, 1fr); }
+.archives-view .schema-index {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 1rem .8rem;
+  overflow: auto;
+  border: none;
+  border-inline-end: 1px solid var(--line);
+  container-type: inline-size;
+}
+.archives-view .section-heading {
+  flex: none;
+  flex-wrap: wrap;
+  padding: .15rem .22rem .55rem;
+  border: 0;
+  gap: .35rem;
+}
+.archives-view .section-heading :is(h2,h3) { font-size: 1.04rem; font-weight: 410; }
+.archives-view .section-heading button { padding-inline: .7rem; }
+.archives-view .schema-list { flex: none; max-height: max(6rem, 31%); overflow: auto; }
+.archives-view .schema-row,
+.archives-view .archive-unit {
+  min-height: 3.15rem;
+  padding-block: .52rem;
+  padding-inline-end: .7rem;
+  border: 0;
+  border-radius: .56rem;
+  line-height: 1.32;
+  overflow-wrap: anywhere;
+}
+.archives-view .schema-row { grid-template-columns: minmax(0, 1fr); padding-inline-start: .7rem; gap: .13rem; }
+.archives-view .schema-row[data-current]:not(.selected) { color: var(--green); background: var(--sheet); }
+.archives-view .archive-unit > span { padding-inline-start: .7rem; }
+.archives-view :is(.schema-row,.archive-unit):not(.selected):hover { background: var(--surface); }
+.archives-view :is(.schema-row,.archive-unit) strong { font-size: 1rem; font-weight: 410; white-space: normal; }
+.archives-view :is(.schema-row,.archive-unit) small { font-size: .86rem; }
+.archives-view .archive-records {
+  display: flex;
+  flex-direction: column;
+  margin: .75rem 0;
+  padding-top: .7rem;
+  border-top: 1px solid var(--soft-line);
+  min-height: 8rem;
+  flex: 1;
+}
+.archives-view .archive-record-layout {
+  display: block;
+  block-size: auto;
+  min-block-size: 0;
+  overflow: auto;
+}
+.archives-view .archive-tree { border: none; max-block-size: none; overflow: visible; }
+.archives-view .archive-tree p { margin: .5rem .22rem; color: var(--muted); }
+.archives-view .list-pager { flex-wrap: wrap; padding-inline: .15rem; }
+.archives-view .archive-import-action { align-self: start; margin-inline-end: auto; }
+.archives-view .edit-actions .archive-import-action { margin-inline: auto 0; }
+@container (max-width: 15rem) {
+  .archives-view .list-pager span { order: -1; flex-basis: 100%; text-align: center; }
+  .archives-view .list-pager button { padding-inline: .5rem; }
+}
+
+.archives-view .schema-stage {
+  padding-inline: clamp(1rem, 2.5vw, 2.6rem);
+  min-height: 0;
+  overflow: auto;
+  scroll-padding-block: 1rem 5rem;
+  container-type: inline-size;
+}
+.archives-view .schema-stage > :is(article,form,div) {
+  width: min(100%, 51rem);
+  margin-inline: auto;
+  padding: 1.1rem 0 0;
+  overflow: visible;
+  border: none;
+}
+.archives-view .schema-stage > :is(.new-schema,.archive-import) { max-width: 36rem; }
+.archives-view .is-empty > .schema-stage > :is(.new-schema,.archive-import) { padding-top: clamp(2.4rem, 19dvh, 12rem); }
+.archives-view .schema-stage > .new-schema label { margin: 0; }
+.archives-view .schema-heading { align-items: baseline; flex-wrap: wrap; padding: 0; gap: .18rem 1rem; border: 0; }
+.archives-view .schema-stage h2 {
+  margin: 0;
+  font-size: 1.42rem;
+  line-height: 1.35;
+  font-weight: 340;
+  overflow-wrap: anywhere;
+}
+.archives-view .new-schema p:not(.field-error), .archives-view .archive-import > p:not(.field-error) {
+  margin: .35rem 0 1.1rem;
+  line-height: 1.43;
+  color: var(--muted);
+}
+.archives-view .new-schema #schema-name-help {
+  margin: .75rem 0 1.4rem;
+  font: 1.04rem/1.56 var(--book);
+  max-width: 54ch;
+  color: #515a4e;
+  text-wrap: pretty;
+}
+.archives-view .archive-file-field > span, .archives-view .archive-file-field input[type=file] { font-size: .94rem; }
+.archives-view .archive-review { margin-top: .8rem; padding: .85rem; font-size: .94rem; overflow-wrap: anywhere; }
+.archives-view .archive-review.ready { color: var(--ink); background: transparent; border: none; padding: 0; }
+.archives-view .archive-exchange { margin-top: .15rem; }
+.archives-view :is(.archive-export-group,.archive-export,.archive-export label) { min-width: 0; }
+.archives-view .archive-export { margin-block: .6rem; }
+.archives-view .schema-definition { padding-bottom: 0; }
+.archives-view .schema-field-head { border: 0; margin-top: .35rem; }
+.archives-view .schema-field-head h3 { font-size: 1.06rem; font-weight: 395; }
+.archives-view .schema-field { border-color: var(--soft-line); }
+.archives-view .schema-field:last-child { border: 0; }
+.archives-view .schema-stage summary {
+  display: flex;
+  gap: .22rem;
+  align-items: baseline;
+  padding: .52rem .12rem;
+  color: var(--green);
+  font-size: .97rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.archives-view .schema-stage summary::before { flex: none; }
+.archives-view .schema-field > summary span { color: var(--ink); font-size: .96rem; }
+.archives-view :is(summary,.schema-field-head,.schema-heading,.archive-exchange,.archive-parent) small {
+  color: var(--muted);
+  font-size: .87rem;
+  font-weight: 365;
+  overflow-wrap: anywhere;
+}
+.archives-view summary small { margin-inline-start: auto; text-align: end; max-inline-size: 47%; }
+.archives-view .schema-field-body { border: 0; padding: .15rem 0 .8rem; }
+.archives-view .schema-field-body fieldset { min-inline-size: 0; border: 0; padding: .15rem 0; margin: .65rem 0 .15rem; }
+.archives-view .schema-field-body fieldset :is(legend,label) { font-size: .9rem; }
+.archives-view .schema-field-body fieldset legend { padding: 0 0 .24rem; }
+.archives-view .archive-unit-editor .property-group { margin-block: .85rem .65rem; }
+.archives-view .archive-unit-editor .property-row input[type=checkbox] { justify-self: end; }
+.archives-view .archive-parent .property-group > small { display: block; border: 0; padding-bottom: .6rem; }
+.archives-view .archive-help {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  font-size: .9rem;
+  color: var(--muted);
+}
+.archives-view .schema-stage :is(.schema-definition,.archive-unit-editor) > .edit-actions {
+  position: sticky;
+  bottom: 0;
+  border-top: 1px solid var(--soft-line);
+  background: var(--canvas);
+}
+.archives-view .edit-actions .text-button { margin-inline-end: auto; }
+.archives-view .return-list { display: none; }
+@media (min-width: 921px) {
+  .archives-view .list-divider {
+    display: block;
+    position: absolute;
+    inset: 0 auto 0 calc(var(--list-width) - 6px);
+    z-index: 1;
+    width: 12px;
+    cursor: col-resize;
+    touch-action: none;
+    user-select: none;
+  }
+}
+@media (max-width: 920px) {
+  .archives-view .archive-layout { grid-template-columns: minmax(0, 1fr); }
+  .archives-view .schema-index { border: none; }
+  .archives-view .archive-layout[data-reading] .schema-index,
+  .archives-view .archive-layout:not([data-reading],.is-empty) .schema-stage { display: none; }
+  .archives-view .return-list { display: block; padding-inline-start: 0; margin-top: .6rem; }
+}
+@media (max-height: 460px) {
+  .archives-view .schema-stage :is(.schema-definition,.archive-unit-editor) > .edit-actions { position: static; }
+  .archives-view .schema-stage { scroll-padding-block: .65rem; }
+}
+
+.archives-view .chain-action.first-archive-record,
+.archives-view .archive-identity button.chain-action {
+  text-decoration: underline dotted;
+  text-underline-offset: .23em;
+  padding-inline: 0;
+  color: var(--mark);
+}
+.archives-view .archive-identity label { cursor: text; }
+.archives-view .archive-identity > div {
+  display: flex;
+  gap: .5rem;
+  align-items: baseline;
+  min-width: 0;
+}
+.archives-view .archive-identity .inline-value { flex: 1; }
+.archives-view .archive-identity button.chain-action { font-size: .94rem; white-space: nowrap; }
