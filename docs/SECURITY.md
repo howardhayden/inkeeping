@@ -4,6 +4,8 @@
 
 This document defines the security properties of the current IN KEEPING implementation. It is a control description, not a certification. The executable source and tests are authoritative when this document and the application disagree.
 
+In this document, ordinary output refers to verified exports and public notices. [File conversion](IMPORTS.md#convert-a-file-without-importing-it) and [working downloads](ARCHITECTURE.md#local-conversion-and-working-files) carry no source verification. Anyone with access to a file or the open session can produce local derivatives. Treat these plaintext files as sensitive, including hidden records and internal fields. Some formats omit visibility settings. Filenames and draft labels help staff distinguish copies but cannot enforce access controls.
+
 Primary implementation references:
 
 - [`app/lab-core.ts`](../app/lab-core.ts): catalog quarantine, canonical validation, revisions, incidents, state digests, and linked audit events.
@@ -73,7 +75,7 @@ An **unused namespace declaration** such as `xmlns:extension="https://example.in
 
 The XML support is an explicitly bounded profile of each exchange vocabulary. It is not complete validation against every official schema or extension mechanism.
 
-EAD export has a separate loss preflight. A populated field outside the fixed 15-field core rejects. A populated core field also rejects when an editable schema has changed its kind, repeatability, or fixed EAD mapping, or when the stored scalar/array shape disagrees with that cardinality. Required reference code and title values must be present. There is no fallback that joins repeated scalars, relocates custom values into local notes, or silently omits them; the lossless schema package is required for those cases.
+Default and verified EAD exports have a separate loss preflight. A [working conversion](INTEROPERABILITY.md#converting-between-formats) can project custom fields to text notes only by explicit choice before preflight. A populated field outside the fixed 15-field core rejects. A populated core field also rejects when an editable schema has changed its kind, repeatability, or fixed EAD mapping, or when the stored scalar/array shape disagrees with that cardinality. Required reference code and title values must be present. There is no fallback that joins repeated scalars, relocates custom values into local notes, or silently omits them; the lossless schema package is required for those cases.
 
 ### Cardinality: reject, do not truncate
 

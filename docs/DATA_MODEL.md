@@ -153,6 +153,10 @@ A `ServiceRecord` has safe unique ID; one of sixteen definition keys; one of eig
 
 Definitions are code-owned and list each field’s ID, label, definition, type, required/repeatable state, and vocabulary. A record may not introduce an unknown field or area/type mismatch. Sensitivity is a handling label, not authorization.
 
+## Earlier storage
+
+The earlier IndexedDB store `workspaces` may still hold A, B and C. Listing checks keys. [Explicit recovery](OPERATIONS.md#recover-an-earlier-browser-slot) validates the stored graph before normalizing absent metadata cells. It binds the detached copy to the original slot’s serialized JSON digest and records the operator’s decision. A nearly full earlier ledger may need a new log for those two events. A full backup can likewise start a successor that names the prior terminal hash. Keep the original events separately.
+
 ## Named local storage
 
 `workspace-manifests` stores name, normalized name, current and optional prior generation numbers, the digest bound to each referenced generation, bytes, domain counts, optimistic token, and timestamps. `workspace-generations` stores immutable payloads keyed by workspace ID plus generation. `workspace-continuity-anchors` stores at most one active continuity-anchor DTO keyed by workspace ID. The anchor is separate from the workspace payload and generations, but it remains in the same origin-scoped IndexedDB, browser profile, device, and local-attacker boundary.

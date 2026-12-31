@@ -5,6 +5,17 @@ export const MAX_XML_ATTRIBUTES_PER_ELEMENT = 64;
 export const MAX_XML_TAG_LENGTH = 16_384;
 export const MAX_XML_TEXT_LENGTH = 8_192;
 
+/** Escape text and quoted attributes without silently dropping characters. */
+export function escapeXml(value: string): string {
+  // XML 1.0 Char production. Unicode mode keeps valid surrogate pairs intact.
+  const invalid = value.match(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u);
+  if (invalid) {
+    const code = invalid[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, "0");
+    throw new Error(`XML 1.0 cannot represent U+${code}. Remove that character or choose another format.`);
+  }
+  return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[char]!);
+}
+
 /**
  * Performs a linear, allocation-bounded structural scan before DOMParser is
  * allowed to construct a tree. This is not schema validation; it is the first

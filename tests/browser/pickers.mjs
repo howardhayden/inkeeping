@@ -1,7 +1,7 @@
 /* global CSS, document, getComputedStyle, requestAnimationFrame */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { engine, start } from "./fixture.mjs";
+import { engine, openNavigation, start } from "./fixture.mjs";
 
 const tab = engine === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
 
@@ -11,6 +11,7 @@ async function editRecord(t, options) {
   await click("Import");
   await click("Sample data");
   await p.locator("#open-ACL-01").waitFor();
+  await openNavigation(p);
   await p.locator(".primary-nav button").nth(1).click();
   await click("Edit record");
   const form = p.locator(".correction-form");
@@ -77,6 +78,13 @@ test("native picker keeps its anchor on exit and releases the next field immedia
   assert.equal(closing.at(-1).visible, false);
   assert.equal(await picker.inputValue(), value);
   assert.ok(await picker.evaluate(el => el === document.activeElement));
+
+  // A keyboard reopen has no pointer event to end the previous arrow preview.
+  await p.keyboard.press("Space");
+  await p.keyboard.press("ArrowDown");
+  await frames(picker, () => p.keyboard.press("Escape"));
+  assert.ok(distinct(await frames(picker, () => p.keyboard.press("Space"))) >= 3);
+  await p.keyboard.press("Escape");
 
   // Reverse an opening menu, reopen it, then switch fields during the exit.
   await picker.click();

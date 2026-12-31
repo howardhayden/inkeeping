@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { apple } from "./keyboard";
 import { useDialogDismiss } from "./dialog-dismiss";
+import { useDialogLeaving } from "./dialog-presence";
 import type { View } from "./workspace-window";
 import "./workspace-guide.css";
 
@@ -8,17 +9,17 @@ export const guidance: Record<View, { hint: string; steps: [string, string][] }>
   overview: {
     hint: "Findings come from record checks. Incidents are problems staff track.",
     steps: [
-      ["Review the catalog", "Import a file to check it in this browser, or explore sample data. A finding flags something to check in a record."],
-      ["Trace a problem", "Choose a stage to narrow the list. Blocking shows errors and high-severity incidents. Choose All to include other issues at that stage."],
+      ["Review the catalog", "Use Convert a file to change metadata formats without importing. To check records, choose Import or explore sample data. A finding flags a record to check."],
+      ["Trace a problem", "Open System chain and choose a stage to narrow the list. Blocking shows errors and high-severity incidents. Choose All to include other issues at that stage."],
       ["Hand it over", "Open a finding to correct the record or start an incident for staff follow-up. Incidents have an owner and a next action."],
     ],
   },
   records: {
     hint: "Open a finding to correct the record or start an incident.",
     steps: [
-      ["Find a record", "Search by title, author, ISBN or location. Try “available but not requestable” to find an access problem. Check the location before editing a shared title."],
+      ["Find a record", "Search by title, author, ISBN or location. Try “available but not requestable” to find an access problem. Use Public discovery to check what readers can see."],
       ["Correct a value", "Choose Edit record or select the title. Dotted values are editable. Press Escape in a text field to undo the current edit."],
-      ["Ask for follow-up", "If the issue needs investigation, open an incident from the record. Changes here only affect the working copy."],
+      ["Ask for follow-up", "If the issue needs investigation, open an incident from the record. For a file, choose Export and download a working copy."],
     ],
   },
   services: {
@@ -57,8 +58,8 @@ export const guidance: Record<View, { hint: string; steps: [string, string][] }>
     hint: "Save a workspace, prepare a staff handoff or review export checks.",
     steps: [
       ["Keep your work", "Create a named workspace in this browser. After further edits, use Save current session. Clearing browser data can remove saved workspaces."],
-      ["Prepare a handoff", "The Technical report includes staff details and changes marked for its timeline. Review sensitive information before sharing."],
-      ["Take a backup", "A workspace backup is a separate, unencrypted file. Choose the current session for applied work in this tab or a saved copy for its last save. Finish draft edits first."],
+      ["Prepare a handoff", "Choose a working copy or staff draft under Catalog and operational exports. Technical reports include staff details and linked changes in both HTML and Markdown."],
+      ["Take a backup", "A workspace backup is a separate, unencrypted file. Choose the current session for applied work in this tab or a saved copy for its last save. To recover an earlier slot, review it under Workspace backup."],
     ],
   },
 };
@@ -67,9 +68,11 @@ export function ReadingSheet({ title, children, onClose, busy, fallback = ".save
   title: string; children: ReactNode; onClose: () => void; busy?: boolean; fallback?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const leaving = useDialogLeaving();
   const heading = useRef<HTMLHeadingElement>(null);
   const dialogEvents = useDialogDismiss(onClose, busy);
   useLayoutEffect(() => {
+    if (leaving) return;
     const sheet = dialog.current!;
     sheet.showModal();
     heading.current?.focus();
@@ -81,12 +84,12 @@ export function ReadingSheet({ title, children, onClose, busy, fallback = ".save
         document.querySelector<HTMLElement>(fallback)?.focus({ preventScroll: true });
       }
     };
-  }, [fallback]);
+  }, [fallback, leaving]);
   return <dialog className="quick-open reading-sheet" ref={dialog} aria-labelledby="reading-heading"
     {...dialogEvents}>
     <div>
       <header>
-        <h2 id="reading-heading" tabIndex={-1} ref={heading}>{title}</h2>
+        <h2 id={leaving ? undefined : "reading-heading"} tabIndex={-1} ref={heading}>{title}</h2>
         <button type="button" className="chain-action" disabled={busy} onClick={onClose}>Close</button>
       </header>
       {children}

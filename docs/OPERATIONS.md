@@ -43,6 +43,14 @@ Assign named people or groups before production use. One person may fill multipl
 6. Save deliberately at meaningful checkpoints. A working copy is not saved merely because the page remains open.
 7. Check continuity status. An unanchored workspace requires explicit local baseline acceptance. For ordinary outward use, also supply an externally signed witness chain and trust policy whose exact current SHA-256 was obtained through a separate institutional channel. An unsigned receipt remains diagnostic only. Preserve and investigate any continuity failure; never silently re-anchor the lineage in place.
 
+### Recover an earlier browser slot
+
+1. Use the original browser profile and origin. Choose **Review earlier slots** on a blank Overview or open **Reports → Workspace backup**. A different host or port has its own storage.
+2. Choose **Review slot A**, **B** or **C**. This reads a detached copy, checks its structure, revision digests and event links, and prepares it for backup review. A pre-binding log cannot prove the saved state. The original remains in its slot.
+3. Check the name, counts and source. Record a decision. Opening an unverified copy requires confirmation and replaces unsaved work in the tab. Save under a name to preserve changes. Verify that the new copy reopens before considering deletion of the old slot.
+4. If the log has too little space for recovery and admission, keep the original slot for its complete history. The successor records its predecessor's last hash. Full backup files likewise require an explicit successor decision and retention of the original.
+5. **Manage earlier slots** deletes one slot after confirmation and refuses if it changed. **Delete all local workspaces** also covers earlier slots. Neither action removes exported files.
+
 ### End a work session
 
 1. Resolve or record blocking findings and unsaved drafts.

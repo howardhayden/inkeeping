@@ -63,9 +63,9 @@ node --experimental-strip-types --test tests/recovery-transition.test.mjs tests/
 
 ## Test-suite inventory
 
-The current source tree contains these suites; counts are test declarations and can change as the candidate changes.
+The current source tree contains these suites; counts are registered tests and can change as the candidate changes.
 
-| Suite | Current declarations | Principal evidence |
+| Suite | Registered tests | Principal evidence |
 | --- | ---: | --- |
 | [`tests/lab-core.test.mjs`](../tests/lab-core.test.mjs) | 68 | Workspace mutation, bound catalog/archive review and warning/decision/outcome evidence, active-provenance assessment, exact XML/JSON quarantine, eight-parser DOI carrier identity, MARC contradictions, all catalog exchanges, rollover/tamper, incident closure, linear revisions |
 | [`tests/archival-schemas.test.mjs`](../tests/archival-schemas.test.mjs) | 35 | Custom schemas/record types, archive-package JSON safety, document/agency/reference/repository identity, invisible/technical-ID rejection, EAD URI/agent cardinality, EAD 4/EAD3/EAD 2002 loss preflight, CSV, hierarchy/limits, hostile structures, round trips |
@@ -79,7 +79,7 @@ The current source tree contains these suites; counts are test declarations and 
 | [`tests/evidence-authority.test.mjs`](../tests/evidence-authority.test.mjs) | 10 | No-default dispositions, complete stable warning manifests, exact DTO/digests, copied/tampered claims, fabricated evidence remains unverified, conservative withdrawal status, source-specific application outcomes and revision binding |
 | [`tests/external-continuity.test.mjs`](../tests/external-continuity.test.mjs) | 8 | P-256 signature/key/policy-pin validation, exact terminal correspondence, deletion/truncation/duplication/gap/fork/origin-splice/topology attacks, attacker-policy substitution, clock/input reordering |
 | [`tests/json-safety.test.mjs`](../tests/json-safety.test.mjs) | 6 | Literal/escape-equivalent duplicate JSON members, object scoping, valid pairs, lone surrogate rejection, unchanged valid data |
-| [`tests/output-freshness.test.mjs`](../tests/output-freshness.test.mjs) | 16 | Exact reopened saved state, dirty/stale/fallback/substitution failures, missing/invalid/mismatched external continuity, active-evidence blocks, withdrawal/manual-assertion attacks, artifact and second-read mutation, single-use/fence failure, draft/operation/storage/session/build races, diagnostic labels |
+| [`tests/output-freshness.test.mjs`](../tests/output-freshness.test.mjs) | 21 | Working copies, stale tabs and late drafts. Exact reopened saved state, dirty/stale/fallback/substitution failures, missing/invalid/mismatched external continuity, active-evidence blocks, withdrawal/manual-assertion attacks, artifact and second-read mutation, single-use/fence failure, draft/operation/storage/session/build races, diagnostic labels |
 | [`tests/recovery-transition.test.mjs`](../tests/recovery-transition.test.mjs) | 5 | Explicit non-activation/new-lineage/limitations, actual envelope metadata, unsigned correspondence, exact signed terminal under supplied pin, mutation and fully regenerated internal review attacks |
 | [`tests/interoperability-evidence.test.mjs`](../tests/interoperability-evidence.test.mjs) | 7 | Source-controlled case derivation; payload-bound loss/warning reports; exact profile/package/diff/run links and states; missing/swapped/altered/garbage material; contradictory observations and evidence-free passes; raw duplicate-member/surrogate attacks; full commit requirement |
 | [`tests/spreadsheet-safety.test.mjs`](../tests/spreadsheet-safety.test.mjs) | 3 | Unicode whitespace/format/bidi/apostrophe/compatibility formula-prefix attacks, benign byte preservation, reversible sentinel handling |
@@ -90,9 +90,22 @@ The current source tree contains these suites; counts are test declarations and 
 | [`tests/public-url.test.mjs`](../tests/public-url.test.mjs) | 1 | Public credential-free HTTPS policy and literal private/reserved address rejection |
 | [`tests/source-preservation.test.mjs`](../tests/source-preservation.test.mjs) | 8 | Exact bytes, review binding, tampering and size boundaries |
 | [`tests/system-chain.test.mjs`](../tests/system-chain.test.mjs) | 15 | Workspace search, stage membership, link bounds, exact references, timelines, backup and disclosure boundaries |
-| **Total** | **290** | Unit and contract declarations in `tests/*.test.mjs` |
+| [Metadata conversion](../tests/metadata-conversion.test.mjs) | 8 | 121 catalog and 42 archival format combinations, record selection, schema-only output, restrictions and malformed inputs |
+| [MARCXML output](../tests/marcxml-output.test.mjs) | 3 | MARC field preservation, escaping and re-import |
+| [XML output](../tests/xml-output.test.mjs) | 6 | XML character limits and archival identifiers |
+| [Staff notice drafts](../tests/notice-draft.test.mjs) | 3 | Redaction, staff markings and publication controls |
+| [Earlier catalog files](../tests/legacy-conversion.test.mjs) | 4 | Earlier Dublin Core, CSL-JSON and JSON-LD profiles, rejected input and admission boundaries |
+| [Earlier browser slots](../tests/legacy-slots.test.mjs) | 6 | A/B/C copies, sparse metadata, damaged chains, retired parents, ledger limits and stale deletion |
+| [Full backup recovery](../tests/backup-successor.test.mjs) | 2 | Explicit admission, evidence, predecessor linkage and refused replacement |
+| [Markdown handoffs](../tests/report-markdown.test.mjs) | 5 | Staff diagnostics, public projection, formatting and rejection paths |
+| [Historical exchange choices](../tests/version-history.test.mjs) | 5 | Typed archival fields, labeled notes, LACL packets and blank templates |
+| **Total** | **337** | Unit and contract tests in `tests/*.test.mjs` |
 
 The total is descriptive, not a quality score. Many parameterized cases run within one test declaration.
+
+## Earlier workflow checks
+
+The [version history](VERSION_HISTORY.md) maps earlier commands to the current interface. Browser coverage includes [conversion](../tests/browser/conversion.mjs), [working copies](../tests/browser/working-files.mjs), [Public discovery](../tests/browser/discovery-preview.mjs), [reviewing and deleting earlier slots](../tests/browser/legacy-recovery.mjs), and [catalog checks, Markdown, templates and recent events](../tests/browser/restored-workflows.mjs). Use the disposable test profile. The slot tests create and delete synthetic data there.
 
 ## Optional System chain browser checks
 
@@ -105,9 +118,17 @@ ENGINE=chromium node --test tests/browser/keyboard.mjs
 ENGINE=webkit node --test tests/browser/keyboard.mjs
 ENGINE=chromium node --test --test-concurrency=1 tests/browser/search.mjs tests/browser/pickers.mjs tests/browser/dialogs.mjs tests/browser/inline-focus.mjs
 ENGINE=webkit node --test --test-concurrency=1 tests/browser/search.mjs tests/browser/pickers.mjs tests/browser/dialogs.mjs tests/browser/inline-focus.mjs
+ENGINE=chromium node --test --test-concurrency=1 tests/browser/conversion.mjs tests/browser/working-files.mjs
+ENGINE=webkit node --test --test-concurrency=1 tests/browser/conversion.mjs tests/browser/working-files.mjs
+ENGINE=chromium node --test --test-concurrency=1 tests/browser/minimal.mjs tests/browser/reading-motion.mjs tests/browser/dialog-motion.mjs
+ENGINE=webkit node --test --test-concurrency=1 tests/browser/minimal.mjs tests/browser/reading-motion.mjs tests/browser/dialog-motion.mjs
 ```
 
+[Conversion](../tests/browser/conversion.mjs) and [working-file](../tests/browser/working-files.mjs) checks read actual downloads in both engines. They cover keyboard dismissal and focus, retained drafts, replacing and dropping files, archival constraints, single and batch exports, registers, nine operational drafts, and public notice protection.
+
 [These scenarios](../tests/browser/system-chain.mjs) fulfill same-origin requests from disk with the built CSP. They use clean, disposable contexts and synthetic data. An unexpected request, browser exception or console error fails the run. The navigation cases check all seven compact menu destinations, returning from a selected finding or incident, narrow-screen scroll containment, the issue filters and recovery from an empty filter. The window scenarios cover same-view and cross-view keyboard jumps, list and inspector focus, drag and keyboard resizing, history boundaries, canceled draft discard, and returning from a modal drawer when the viewport widens. The motion test samples the active CSS properties during the transition and again after interrupted selection settles. The save fault test interrupts the read following a real write. A second tab saves a change to the same workspace to check the conflict alert and reload. The interface tests cover choosing an import file, opening the backup controls, the initial blocking filter, stable filter positions, stage previews, keyboard movement through results, return highlighting and touch selection that keeps the selected stage and first result visible when both fit. Forced colors are exercised in Chromium. Native assistive technology and hosted delivery require separate checks.
+
+[Layout checks](../tests/browser/minimal.mjs) exercise the sidebar and System chain separately and together on desktop and phone. They check centering, filter recovery, focus after resizing and a quick collapse on a scrolled list. [Reader checks](../tests/browser/reading-motion.mjs) sample the outgoing and incoming views and interrupt Find as it resizes. [Sheet checks](../tests/browser/dialog-motion.mjs) follow the dialog after dismissal and check both backdrop layers for a tint.
 
 [Search scenarios](../tests/browser/search.mjs) follow the exact copy, finding, incident or revision through keyboard and pointer selection, paging, cancellation and unlinking. [Dialog checks](../tests/browser/dialogs.mjs) cover taps, drags across a sheet edge, repeated dismissal and a busy import. [Picker checks](../tests/browser/pickers.mjs) follow the visible menu through entry, reversal and exit, including an immediate Tab past a closing disclosure. [Editing and register checks](../tests/browser/inline-focus.mjs) preserve a partial selection through the save sheet and a caret through Find. They exercise keyboard shortcuts in an open picker and return to a register with both existing and new drafts. Finish the asset build before running these checks. Each browser reads the built assets from disk throughout the test.
 
@@ -172,7 +193,7 @@ Tests construct oversized creator/contributor/identifier/link and metadata array
 
 ### Round trip and semantic conservation
 
-Round-trip tests cover all 20 normalized catalog record types and canonical array maxima across ten export formats, plus supported descriptive fields in MODS, RIS, BibTeX, and MARC mnemonic. Versioned CSV/TSV exercises embedded delimiters, formula-leading text, and line breaks. Archival tests cover EAD variants, AtoM, ArchivesSpace, and the lossless schema package.
+Round-trip tests cover all 20 normalized catalog record types and canonical array maxima across eleven export formats, plus supported descriptive fields in MODS, RIS, BibTeX, and MARC mnemonic. Versioned CSV/TSV exercises embedded delimiters, formula-leading text, and line breaks. Archival tests cover EAD variants, AtoM, ArchivesSpace, and the lossless schema package.
 
 Round-trip equality is limited to fields the format/profile supports. Strict receiver-profile, compatibility-package, semantic-diff, and run DTO tests establish internal consistency of supplied claims under the source-controlled fixture manifest; they do not prove that the named execution occurred or that referenced external evidence was retained. Even `RECORDED_PASS` is not standards or named-product certification. Institution-specific fixture exchange, actual receiving-product artifacts, human observations, and acceptance remain required.
 
@@ -207,7 +228,7 @@ Tests assert not only successful reconstruction but that source manifest/generat
 
 Build tests inspect produced static HTML and the checkpoint adapter's response headers. Report tests parse structural patterns and prohibit scripts, remote resources, forms, frames, objects, and crossing-line SVG diagrams. Both report generators validate the supplied snapshot themselves; report cases require tampered/sample/finding/unsupported-closure states to remain visible or reject rather than becoming clean authority claims. Production tests ensure `wrangler.jsonc` has no `main` and no D1/R2/KV/Durable Object bindings.
 
-Interface source contracts assert one shared fail-closed gate across catalog, archive, service, operational, and public outputs when the workspace is invalid, unchecked, sample-contaminated, lacks an exact signed-chain `trusted-match` under the separately supplied current policy digest, is evidence-unverified/unattributed, or has blocking metadata findings. `output-freshness.test.mjs` exercises the single-use runtime lease: unnamed, dirty, recovery, changed-token, substituted state, storage failure, session mutation, local-only/unsigned/missing/invalid/mismatched external continuity, admitted/manual evidence, artifact mutation, second-read mutation, and fence failure all stop ordinary activation. Storage tests require exact current signed terminal correspondence and exercise the final three-store readonly fence; anchor tests reject a forged successor-looking reset ledger. Evidence/core tests reject source/reason/outcome/warning contradictions and nonexistent current revision targets. The artifact input is the reopened saved snapshot, not the React closure, and its immutable bytes are re-digested. Diagnostic reports distinguish current, stale, unsaved, and not-saved sessions. Informational duplicate notices remain visible without permanently disabling export. Catalog serializers and UI controls also reject a zero-record batch. Incident resolution requires owner, criterion, and closure note; a later owner/criterion change while resolved also requires a contemporaneous note; incident-bound documents require an explicit target. These source/unit checks do not replace browser interaction, semantic review, policy/key governance, or publication approval.
+Interface source contracts assert one shared fail-closed gate across verified catalog, archive, service, operational, and public outputs when the workspace is invalid, unchecked, sample-contaminated, lacks an exact signed-chain `trusted-match` under the separately supplied current policy digest, is evidence-unverified/unattributed, or has blocking metadata findings. `output-freshness.test.mjs` exercises the single-use runtime lease: unnamed, dirty, recovery, changed-token, substituted state, storage failure, session mutation, local-only/unsigned/missing/invalid/mismatched external continuity, admitted/manual evidence, artifact mutation, second-read mutation, and fence failure all stop ordinary activation. Storage tests require exact current signed terminal correspondence and exercise the final three-store readonly fence; anchor tests reject a forged successor-looking reset ledger. Evidence/core tests reject source/reason/outcome/warning contradictions and nonexistent current revision targets. The artifact input is the reopened saved snapshot, not the React closure, and its immutable bytes are re-digested. Diagnostic reports distinguish current, stale, unsaved, and not-saved sessions. Informational duplicate notices remain visible without permanently disabling export. Catalog serializers and UI controls also reject a zero-record batch. Incident resolution requires owner, criterion, and closure note; a later owner/criterion change while resolved also requires a contemporaneous note; incident-bound documents require an explicit target. These source/unit checks do not replace browser interaction, semantic review, policy/key governance, or publication approval.
 
 These are repository artifact checks. The live canonical domain requires an independent HTTP header and browser Network-panel capture after deployment.
 

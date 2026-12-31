@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { start } from "./fixture.mjs";
+import { openNavigation, start } from "./fixture.mjs";
 
 const button = (p, name) => p.getByRole("button", { name, exact: typeof name === "string" });
 const options = p => p.getByRole("listbox").getByRole("option");
@@ -119,6 +119,7 @@ test("all destinations remain reachable with a small window and paged results", 
 
 test("list searches show matching metadata and support filter, list, reader and return", async t => {
   const p = await sample(t);
+  await openNavigation(p);
   await p.locator(".view-item").nth(1).click();
   const field = p.getByRole("searchbox");
   await field.fill("Bell");

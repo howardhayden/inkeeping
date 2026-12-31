@@ -1,12 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useDialogDismiss } from "./dialog-dismiss";
+import { useDialogLeaving } from "./dialog-presence";
 import { MatchText } from "./search-fields";
 import { prepareSearch, type Jump, type SearchHit } from "./workspace-search";
 import "./quick-open.css";
 
 export type { Jump } from "./workspace-search";
 export type LastSearch = { query: string; key: string; top: number };
-const prefix = { view: "", register: "", record: "Record ", incident: "Incident ", service: "Service ", archive: "Archive ", schema: "Schema ", change: "Linked change " };
+const prefix = { view: "", tool: "", register: "", record: "Record ", incident: "Incident ", service: "Service ", archive: "Archive ", schema: "Schema ", change: "Linked change " };
 const pageSize = 12;
 const itemKey = (item: Jump) => item.kind + "-" + item.id;
 
@@ -30,8 +31,11 @@ export function QuickOpen({ items, memory, onRemember, onChoose, onDismiss }: {
   onChoose: (item: Jump, finding?: string) => boolean; onDismiss: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const leaving = useDialogLeaving();
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const resizing = useRef<Animation | null>(null);
+  const beforeSearch = useRef<number | null>(null);
   const navigating = useRef(false);
   const selectExample = useRef(false);
   const listId = useId();
@@ -63,6 +67,7 @@ export function QuickOpen({ items, memory, onRemember, onChoose, onDismiss }: {
   const approximate = matches.some(hit => hit.approximate);
 
   useLayoutEffect(() => {
+    if (leaving) return;
     const sheet = dialog.current!;
     sheet.showModal();
     field.current?.focus();
@@ -71,7 +76,31 @@ export function QuickOpen({ items, memory, onRemember, onChoose, onDismiss }: {
       if (list.current) list.current.scrollTop = previous.top;
     }
     return () => sheet.close();
-  }, [previous]);
+  }, [previous, leaving]);
+
+  // Only the result area changes height. A second keystroke takes over
+  // from the current frame, and keyboard navigation gets full height now.
+  useLayoutEffect(() => {
+    const node = list.current;
+    const from = beforeSearch.current;
+    beforeSearch.current = null;
+    if (!node || from === null || leaving || !node.animate) return;
+    const still = matchMedia("(prefers-reduced-motion: reduce), (forced-colors: active)");
+    if (still.matches) return;
+    const to = node.getBoundingClientRect().height;
+    if (Math.abs(to - from) < 1) return;
+    const animation = node.animate([{ height: from + "px" }, { height: to + "px" }], {
+      duration: 300, easing: getComputedStyle(node).getPropertyValue("--settle").trim(),
+    });
+    resizing.current = animation;
+    const finish = () => animation.cancel();
+    still.addEventListener("change", finish);
+    return () => {
+      still.removeEventListener("change", finish);
+      animation.cancel();
+      resizing.current = null;
+    };
+  }, [query, leaving]);
 
   useLayoutEffect(() => {
     if (selectedId && (navigating.current || previous)) {
@@ -112,6 +141,7 @@ export function QuickOpen({ items, memory, onRemember, onChoose, onDismiss }: {
   }
 
   function refine(next: string) {
+    beforeSearch.current = list.current?.getBoundingClientRect().height ?? null;
     navigating.current = false;
     setPreview(null);
     setQuery(next);
@@ -121,6 +151,7 @@ export function QuickOpen({ items, memory, onRemember, onChoose, onDismiss }: {
   }
 
   function moveTo(next: number) {
+    resizing.current?.cancel();
     navigating.current = true;
     setPreview(null);
     field.current?.focus();
@@ -204,6 +235,6 @@ export function QuickOpen({ items, memory, onRemember, onChoose, onDismiss }: {
       </div>}
     </div>
     <span id={`${listId}-help`} hidden>Up and Down arrows choose a result. Return opens it. Escape closes Find.</span>
-    <ResultStatus query={query} item={matches[active]?.item} feedback={feedback} />
+    {!leaving && <ResultStatus query={query} item={matches[active]?.item} feedback={feedback} />}
   </dialog>;
 }

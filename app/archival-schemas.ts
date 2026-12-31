@@ -1,7 +1,7 @@
 import { reviewPublicHttpsUrl } from "./public-url.ts";
 import { assertSafeJsonText } from "./json-safety.ts";
 import { assertIdentityText } from "./identity-safety.ts";
-import { assertSafeXmlText, assertXmlElementNamespaces } from "./xml-safety.ts";
+import { assertSafeXmlText, assertXmlElementNamespaces, escapeXml as xml } from "./xml-safety.ts";
 import { protectSpreadsheetCell, unprotectSpreadsheetCell } from "./spreadsheet-safety.ts";
 
 export type ArchiveFieldKind =
@@ -367,6 +367,36 @@ export function validateArchiveSet(schemas: ArchiveSchema[], units: ArchiveUnit[
       depths.set(path[index].id, baseDepth);
     }
   }
+}
+
+export function hasCustomEadValues(units: ArchiveUnit[]) {
+  return units.some(unit => Object.entries(unit.values).some(([id, value]) => !Object.hasOwn(EAD_CORE_RULES, id) && !empty(value)));
+}
+
+// The earlier exchange profile allowed explicitly flattening custom fields.
+// Keep the source intact, including false, zero, repeated values and ordinary notes.
+// Only the derivative may replace a typed value with labeled text.
+export function formatEadWithNotes(schema: ArchiveSchema, units: ArchiveUnit[], format: ArchiveExchangeFormat): string {
+  if (!["ead4", "ead3", "ead2002"].includes(format)) throw new Error("Choose an EAD format for this option.");
+  validateArchiveSet([schema], units);
+  assertArchiveSourceBudget(schema, units);
+  const fields = schema.fields.filter(item => Object.hasOwn(EAD_CORE_RULES, item.id));
+  if (!fields.some(item => item.id === "note")) fields.push(descriptiveFields().find(item => item.id === "note")!);
+  const projected = units.map(unit => {
+    const copy = { ...unit.values };
+    const extra: string[] = [];
+    for (const [id, value] of Object.entries(unit.values)) {
+      if (Object.hasOwn(EAD_CORE_RULES, id)) continue;
+      delete copy[id];
+      for (const entry of values(value)) extra.push("lacl:" + id + " — " + (entry.includes("\n") ? JSON.stringify(entry) : entry));
+    }
+    if (extra.length) {
+      if (copy.note !== undefined && !Array.isArray(copy.note)) throw new Error("Existing notes use a custom type. Keep the schema package.");
+      copy.note = [...values(copy.note), ...extra];
+    }
+    return { ...unit, values: copy };
+  });
+  return formatArchive({ ...schema, fields }, projected, format);
 }
 
 export function formatArchive(schema: ArchiveSchema, units: ArchiveUnit[], format: ArchiveExchangeFormat): string {
@@ -1626,11 +1656,9 @@ function edtfAtom(value: string): boolean {
 }
 
 function xmlId(value: string): string {
-  if (!/^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/.test(value)) throw new Error("EAD export requires archival record IDs that are valid XML NCNames; use the lossless schema package for other IDs.");
+  if (!/^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/.test(value)) throw new Error("For EAD export, record IDs must start with a letter and use only letters, digits, dots, underscores or hyphens. Choose the schema package to keep the original IDs.");
   return value;
 }
-
-function xml(value: string): string { return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[char]!); }
 
 function csv(value: string): string {
   const safe = protectSpreadsheetCell(value);

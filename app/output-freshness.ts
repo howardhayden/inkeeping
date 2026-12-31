@@ -3,7 +3,7 @@ import type { LocalWorkspaceActivationExpectation, LocalWorkspaceOpen } from "./
 import { activateBrowserFile, isBrowserFile, readBrowserFileBytes, type BrowserFileDisposition } from "./browser-file-activation.ts";
 
 export type SavedCopyStatus = "current" | "stale" | "unsaved-changes" | "not-saved";
-export type OutputFreshnessMode = "authoritative" | "diagnostic";
+export type OutputFreshnessMode = "authoritative" | "diagnostic" | "working";
 
 export type ActiveLocalWorkspace = {
   id: string;
@@ -63,9 +63,9 @@ function assertLeaseContext(context: OutputFreshnessContext, mode: OutputFreshne
   if (context.getOperationInProgress()) {
     throw new Error("Another workspace operation is still finishing. Wait for it to complete before generating an artifact.");
   }
-  if (mode !== "authoritative") return;
+  if (mode === "diagnostic") return;
   if (context.getPendingDrafts()) {
-    throw new Error("Save or discard the visible form drafts before generating this authoritative artifact.");
+    throw new Error("Save or discard the visible form drafts before generating this file.");
   }
   if (context.getStorageVersion() !== context.expectedStorageVersion) {
     throw new Error("Browser-local storage changed while freshness was being verified. Retry from the current storage state.");
@@ -210,7 +210,16 @@ export async function verifyOutputFreshness(
     assertLeaseContext(context, mode);
   }
 
+  // Working files carry no institutional authority. They use the applied
+  // revision and still reject stale tabs, incomplete edits and mid-flight changes.
+  if (mode === "working") {
+    await validateWorkspaceSnapshot(workspace);
+    assertLeaseContext(context, mode);
+  }
   const initial = await inspectSavedCopy(workspace, context, mode);
+  if (mode === "working" && initial.savedCopyStatus === "stale") {
+    throw new Error("This saved copy changed. Reload it or duplicate this tab before downloading a working copy.");
+  }
   const failure = mode === "authoritative" ? authoritativeFailure(initial, context) : null;
   if (failure) throw failure;
   const artifactWorkspace = mode === "authoritative" ? initial.savedWorkspace! : workspace;

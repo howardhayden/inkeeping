@@ -1,5 +1,13 @@
 /* Releasing a sheet should give control back immediately. Keep the glass on
    the window, separate from the native dialog's focus and hit testing. */
+.dialog-slot { display: contents; }
+@media (forced-colors: none) {
+  .dialog-slot > dialog:is(.quick-open,.import-panel) {
+    background: var(--dialog-paper);
+    border-radius: 3px;
+    box-shadow: 0 2px 6px #1a29170d, 0 14px 44px #1a291717;
+  }
+}
 @media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   @supports selector(:has(dialog[open])) {
     .app-shell::after {
@@ -10,28 +18,46 @@
       pointer-events: none;
       opacity: 0;
       visibility: hidden;
-      background: #20342326;
-      transition: opacity .16s ease-out, visibility 0s .16s;
+      background: transparent;
+      backdrop-filter: var(--frost);
+      transition: opacity var(--frost-time) ease, visibility 0s var(--frost-time);
     }
     .app-shell:has(dialog[open])::after {
       visibility: visible;
       opacity: 1;
-      transition: opacity .17s ease-out;
+      transition: opacity var(--frost-time) ease;
     }
     .app-shell dialog::backdrop { background: transparent; backdrop-filter: none; }
-    @media (prefers-reduced-transparency: no-preference) {
-      .app-shell::after { backdrop-filter: blur(3px); }
+    @media (prefers-reduced-transparency: reduce) {
+      .app-shell::after { backdrop-filter: none; }
     }
   }
-  .app-shell dialog:is(.quick-open,.import-panel)[open] {
-    animation: set-sheet .19s cubic-bezier(.18,.74,.24,1) both;
+  /* Keep the same box after close() drops it from the top layer. Only this
+     inert paint remains, so clicks and keyboard focus reach the desk now. */
+  .app-shell .dialog-slot > dialog {
+    --sheet-offset: translateY(-.5rem);
+    position: fixed;
+    z-index: 102;
+    display: block;
+    opacity: 0;
+    transform: var(--sheet-offset);
+    transition: opacity .22s var(--settle), transform .22s var(--settle);
   }
-  @keyframes set-sheet {
-    from { opacity: .68; clip-path: inset(0 0 5% 0 round 3px); }
-    to { opacity: 1; clip-path: inset(-6rem); }
+  .app-shell .dialog-slot > dialog.quick-open,
+  .app-shell .dialog-slot > dialog.app-sidebar { display: flex; flex-direction: column; }
+  .app-shell .dialog-slot > dialog.app-sidebar { --sheet-offset: translateX(-.5rem); }
+  .app-shell .dialog-slot > dialog:not([open]) { pointer-events: none; }
+  .app-shell .dialog-slot > dialog[open] {
+    opacity: 1;
+    transform: none;
+    transition-duration: .3s;
   }
+  @starting-style {
+    .app-shell .dialog-slot > dialog[open] { opacity: 0; transform: var(--sheet-offset); }
+  }
+  .app-shell:has(dialog[open]) .dialog-slot[inert] > dialog { display: none; }
   .app-shell :is(.service-row,.record-row,.archive-unit,.schema-row,.property-row > span,.inline-value) {
-    transition: background-color .16s ease-out, color .14s ease-out;
+    transition: background-color var(--trace-time), color var(--trace-time);
   }
   .app-shell :is(.property-row, .inline-entry) [data-edit]::after {
     animation: mark-value .7s ease-out;

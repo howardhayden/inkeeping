@@ -935,6 +935,84 @@ function boundedWorkspaceSerialization(value: unknown): string {
   return serialized;
 }
 
+const LEGACY_SLOTS = ["A", "B", "C"] as const;
+export type LegacySlot = typeof LEGACY_SLOTS[number];
+
+function isLegacySlot(key: IDBValidKey): key is LegacySlot {
+  return LEGACY_SLOTS.some((slot) => slot === key);
+}
+
+/** Inspect keys only. A slot is read for review only on explicit request. */
+export async function listLegacySlots(): Promise<LegacySlot[]> {
+  const db = await openDatabase();
+  try {
+    const keys = await readKeysBounded(db, LEGACY_STORE, MAX_STORAGE_INSPECTION_MANIFESTS, "legacy workspace");
+    return LEGACY_SLOTS.filter((slot) => keys.includes(slot));
+  } finally { db.close(); }
+}
+
+export async function readLegacySlot(slot: LegacySlot): Promise<{ value: unknown; json: string }> {
+  if (!isLegacySlot(slot)) throw new Error("Choose an old browser slot A, B or C.");
+  const db = await openDatabase();
+  try {
+    const value = await readOne<unknown>(db, LEGACY_STORE, slot);
+    if (value === undefined) throw new Error(`Old browser slot ${slot} is no longer available.`);
+    // IndexedDB retained absent CSV cells as undefined. The original record
+    // graph is required to check its historical digest before JSON conversion.
+    return { value, json: boundedWorkspaceSerialization(value) };
+  } finally { db.close(); }
+}
+
+export type LegacySlotDeletion = Readonly<{ slot: LegacySlot; digest: string }>;
+const legacyDeletionCopies = new WeakMap<LegacySlotDeletion, unknown>();
+
+export async function inspectLegacySlotForDeletion(slot: LegacySlot): Promise<LegacySlotDeletion> {
+  const { value, json } = await readLegacySlot(slot);
+  const inspection = Object.freeze({ slot, digest: await sha256Hex(json) });
+  legacyDeletionCopies.set(inspection, value);
+  return inspection;
+}
+
+// Both inputs have passed the bounded storage inspection. A JSON-only
+// comparison would miss a removed property whose stored value was undefined.
+function sameSlotContents(left: unknown, right: unknown, depth = 0): boolean {
+  if (Object.is(left, right)) return true;
+  if (depth > MAX_STORAGE_INSPECTION_DEPTH || !left || !right || typeof left !== "object" || typeof right !== "object") return false;
+  if (Array.isArray(left) !== Array.isArray(right) || (Array.isArray(left) && left.length !== (right as unknown[]).length)) return false;
+  const keys = Object.keys(left);
+  const other = Object.keys(right);
+  return keys.length === other.length && keys.every((key, index) => key === other[index]
+    && sameSlotContents((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key], depth + 1));
+}
+
+/** Use only after confirmation. Compare and delete in the same transaction. */
+export async function deleteLegacySlot(inspection: LegacySlotDeletion): Promise<void> {
+  const copy = legacyDeletionCopies.get(inspection);
+  if (copy === undefined) throw new Error("Inspect the old browser slot again before deleting.");
+  legacyDeletionCopies.delete(inspection);
+  const db = await openDatabase();
+  try {
+    await completeTransaction<void>(db, [LEGACY_STORE], "readwrite", (transaction, resolve, reject) => {
+      const store = transaction.objectStore(LEGACY_STORE);
+      const request = store.get(inspection.slot);
+      request.onerror = () => reject(storageError(request.error));
+      request.onsuccess = () => {
+        try {
+          if (request.result !== undefined) boundedWorkspaceSerialization(request.result);
+          if (!sameSlotContents(request.result, copy)) {
+            return reject(new Error("The old browser slot changed. Inspect it again before deleting."));
+          }
+          store.delete(inspection.slot);
+          resolve(undefined);
+        } catch {
+          reject(new Error("The old browser slot could not be compared safely. Nothing was deleted."));
+        }
+      };
+    });
+    announceChange();
+  } finally { db.close(); }
+}
+
 async function ensureLegacyMigration(): Promise<void> {
   if (migrationTask) return migrationTask;
   migrationTask = migrateLegacySlots().catch((error) => { migrationTask = null; throw error; });
@@ -943,15 +1021,18 @@ async function ensureLegacyMigration(): Promise<void> {
 
 async function migrateLegacySlots(): Promise<void> {
   const db = await openDatabase();
-  let legacy: { key: IDBValidKey; value: unknown }[];
-  try { legacy = await readEntriesBounded<unknown>(db, LEGACY_STORE, MAX_STORAGE_INSPECTION_MANIFESTS, "legacy workspace"); }
+  let legacy: IDBValidKey[];
+  try { legacy = await readKeysBounded(db, LEGACY_STORE, MAX_STORAGE_INSPECTION_MANIFESTS, "legacy workspace"); }
   finally { db.close(); }
-  for (const entry of legacy) {
-    const key = entry.key;
-    if (typeof key !== "string") continue;
+  for (const key of legacy) {
+    if (typeof key !== "string" || isLegacySlot(key)) continue;
     try {
-      boundedWorkspaceSerialization(entry.value);
-      const original = await validateWorkspaceSnapshot(entry.value);
+      const source = await openDatabase();
+      let value: unknown;
+      try { value = await readOne<unknown>(source, LEGACY_STORE, key); }
+      finally { source.close(); }
+      boundedWorkspaceSerialization(value);
+      const original = await validateWorkspaceSnapshot(value);
       const baseName = original.name || "Recovered workspace";
       let suffix = 2;
       let name = baseName;
@@ -1118,21 +1199,6 @@ function readManifestIndexBounded(db: IDBDatabase): Promise<{ key: IDBValidKey; 
       if (!cursor) { resolve(entries); return; }
       if (entries.length >= MAX_STORAGE_INSPECTION_MANIFESTS) { reject(new Error(`Local storage manifest inspection exceeds ${MAX_STORAGE_INSPECTION_MANIFESTS} entries.`)); return; }
       entries.push({ key: cursor.primaryKey, manifest: validManifestShape(cursor.value) ? cursor.value : null });
-      cursor.continue();
-    };
-    request.onerror = () => reject(storageError(request.error));
-  });
-}
-
-function readEntriesBounded<T>(db: IDBDatabase, storeName: string, maximum: number, label: string): Promise<{ key: IDBValidKey; value: T }[]> {
-  return completeTransaction<{ key: IDBValidKey; value: T }[]>(db, [storeName], "readonly", (transaction, resolve, reject) => {
-    const entries: { key: IDBValidKey; value: T }[] = [];
-    const request = transaction.objectStore(storeName).openCursor();
-    request.onsuccess = () => {
-      const cursor = request.result;
-      if (!cursor) { resolve(entries); return; }
-      if (entries.length >= maximum) { reject(new Error(`Local storage ${label} inspection exceeds ${maximum} entries.`)); return; }
-      entries.push({ key: cursor.primaryKey, value: cursor.value as T });
       cursor.continue();
     };
     request.onerror = () => reject(storageError(request.error));

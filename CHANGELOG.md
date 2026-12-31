@@ -6,6 +6,13 @@ This project follows Semantic Versioning for application releases. Interchange a
 
 ### Added
 
+- [Compatibility with earlier workflows](docs/VERSION_HISTORY.md) includes a reader preview, catalog rechecks, normalization traces, incident escalation notes, recent audit events, Markdown handoffs and blank staff templates.
+- Earlier Dublin Core, CSL-JSON and JSON-LD files can be converted locally. Earlier LACL catalog packets and labeled custom EAD notes are optional downloads.
+- A/B/C browser slots can be reviewed as detached copies or deleted individually after confirmation. Full backup logs can continue in a linked successor.
+
+- **Convert a file** creates a local catalog or archival download without workspace admission, a decision form, or verification. Preview a batch or select an individual catalog record. MARCXML is available for output as well as input.
+- Working copies for records, catalogs, archives and service registers, plus operational drafts and a redacted staff notice. Verified exports and public notices retain their existing checks.
+
 - Keyboard guidance, a shortcut past the system chain and five keyboard-only library workflows that check recovery and staff files. List activation opens the selected entry. Applying a note stays in Notes. VoiceOver’s Control–Option modifier is reserved on Apple devices.
 - Practice from empty views, direct controls for title edits, notes and visibility, a save command beside each applied edit and a chooser for reopening named browser copies.
 - **Find** lets staff look up incidents by catalog title, distinguish copies by location and visibility, and open service and archive entries directly. A collection can have an assigned local ID alongside its reference code.

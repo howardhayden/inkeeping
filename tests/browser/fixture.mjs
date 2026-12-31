@@ -13,6 +13,14 @@ const build = new URL("../../dist/client/", import.meta.url);
 const csp = (await readFile(new URL("_headers", build), "utf8")).match(/Content-Security-Policy: (.+)/)[1];
 const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png" };
 
+// Desktop keeps the sidebar open across visits. The compact drawer closes
+// after every choice. Open either through its own control when needed.
+export async function openNavigation(page) {
+  const trigger = page.getByRole("button", { name: /^(Show sidebar|Hide sidebar|Workspace menu)$/ });
+  if (await trigger.getAttribute("aria-expanded") === "false") await trigger.click();
+  await page.getByRole("navigation", { name: "Workspace" }).waitFor();
+}
+
 export async function start(t, { doubleText = false, ...options } = {}) {
   const browser = await playwright[engine].launch({ headless: true });
   t.after(() => browser.close());

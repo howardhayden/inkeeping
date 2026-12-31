@@ -29,17 +29,67 @@
   gap: .5rem 1rem;
 }
 .chain-heading, .queue-tools, .revision-heading, .incident-trail header { justify-content: space-between; }
-.main-area:has(.overview) { --gutter: 1rem; }
+/* Equal flexible space above and below centers short pages. Both spacers
+   can shrink to zero, keeping the first control reachable on a short screen. */
+.main-area:has(> :is(.overview,.first-use)) {
+  display: flex;
+  flex-direction: column;
+  padding-block: clamp(1rem, 3.6dvh, 2.8rem);
+}
+.main-area:has(> :is(.overview,.first-use))::before,
+.main-area:has(> :is(.overview,.first-use))::after {
+  content: "";
+  flex: 1 0 0;
+}
+.app-shell[data-sidebar=true] .main-area::before,
+.main-area:has(.chain-disclosure[open])::before { flex-grow: 0; }
+.main-area > :is(.overview,.first-use) { flex: none; width: 100%; }
+.main-area:has(> .overview) { --gutter: 1rem; }
 .main-area > .overview {
   display: grid;
-  grid-template-columns: var(--rail) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  margin-top: .6rem;
+  max-width: 47rem;
 }
+.chain-disclosure { min-width: 0; }
+.overview > .chain-disclosure { margin-inline: var(--gutter); }
+.overview > .chain-disclosure[open] { margin-bottom: 1.25rem; }
 @media (min-width: 921px) {
-  .main-area:has(.overview) { --rail: clamp(16.5rem, 24%, 20rem); }
-  .main-area > .overview { gap: clamp(1.75rem, 3.7vw, 4.5rem); }
-  .overview-grid { width: 100%; }
+  @container desk (width > 42rem) {
+    /* The closed rail takes no horizontal space. Its summary stays in
+       reading order above the list and moves with the rail as it opens. */
+    .main-area > .overview {
+      --rail: clamp(16.5rem, 22vw, 20rem);
+      --gap: clamp(1.75rem, 3.7vw, 4.5rem);
+      grid-template-columns: 0px minmax(0, 1fr);
+      column-gap: 0;
+    }
+    .main-area > .overview:has(> .chain-disclosure[open]) {
+      max-width: calc(47rem + var(--rail) + var(--gap));
+      grid-template-columns: var(--rail) minmax(0, 1fr);
+      column-gap: var(--gap);
+    }
+    .overview > .chain-disclosure { margin-inline: 0; }
+    .overview > .chain-disclosure > summary { width: max-content; margin-inline-start: var(--gutter); }
+    .overview > .chain-disclosure[open] > summary { margin-inline-start: 0; }
+    .overview .system-chain { width: var(--rail); }
+    .chain-disclosure:not([open]) + .overview-grid { margin-top: 2.8rem; }
+    @media (min-height: 790px) {
+      .overview > .chain-disclosure[open]:not(:has(.chain-key[open])) { position: sticky; top: 0; }
+    }
+  }
+}
+@media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .main-area:has(> :is(.overview,.first-use))::before {
+    transition: flex-grow var(--disclosure-time) var(--settle);
+  }
+  .main-area > .overview {
+    transition: grid-template-columns var(--disclosure-time) var(--settle),
+      column-gap var(--disclosure-time) var(--settle), max-width var(--disclosure-time) var(--settle);
+  }
+  .overview > .chain-disclosure, .overview > .chain-disclosure > summary, .overview-grid {
+    transition: margin var(--disclosure-time) var(--settle);
+  }
 }
 /* A single plate shares the opening spread with the work. Its size is
    independent of the text so disclosures keep the heading still. */
@@ -49,14 +99,13 @@
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   column-gap: clamp(2.5rem, 6vw, 6rem);
   max-width: 51rem;
-  margin: clamp(1.3rem, 18dvh - 2.2rem, 13rem) auto 0;
+  margin: 0 auto;
 }
 .first-reading { min-width: 0; overflow-wrap: anywhere; }
 .first-use::after {
   content: "";
   width: 100%;
   aspect-ratio: 360 / 406;
-  margin-block-start: -1.5rem;
   background: url("./reading-room.svg") center / contain no-repeat;
   pointer-events: none;
 }
@@ -75,7 +124,6 @@
   .first-use::after { width: min(52%, 22dvh); margin: 1.85rem auto 0; }
 }
 @media (max-height: 740px) and (max-width: 800px) {
-  .app-shell .main-area > .first-use { margin-top: 1rem; }
   .first-use .first-intro { margin-block: .75rem; }
   .app-shell .main-area .first-use .first-tasks { margin-top: 1.1rem; }
   .first-use::after { margin-top: 1rem; width: min(44%, 19dvh); }
@@ -84,22 +132,20 @@
   .first-use::after { display: none; }
   .main-area > .first-use { grid-template-columns: minmax(0, 28rem); justify-content: center; }
 }
-.first-route summary, .chain-key summary {
+.chain-disclosure > summary, .chain-key summary {
   font-size: .86rem;
   color: var(--muted);
   cursor: pointer;
   width: fit-content;
   padding-block: .65rem;
 }
-.first-route summary:hover, .chain-key summary:hover { color: var(--ink); }
-.first-route .chain-heading { display: none; }
+.chain-disclosure > summary:hover, .chain-key summary:hover { color: var(--ink); }
 .first-route .system-chain { max-width: 23rem; }
 .chain-key .summary-line { padding: .35rem 0 .6rem; gap: .25rem .9rem; }
 
 /* A stationary stage selector keeps the work list in the same place on preview. */
 .system-chain { min-inline-size: 0; }
-.chain-heading { min-height: 3.2rem; }
-.chain-heading h2 { margin: 0; color: #2b4333; font: 320 1.41rem/1.2 "Jost", system-ui, sans-serif; letter-spacing: -.013em; }
+.chain-heading { gap: 0 .75rem; margin-bottom: .6rem; }
 .chain-heading .flow-toggle { color: var(--muted); padding: 0; font-weight: 350; font-size: .82rem; }
 .chain-map { position: relative; margin-top: 1.45rem; }
 .route {
@@ -183,6 +229,8 @@
 .chain-key { margin-top: .6rem; }
 .chain-key p { margin: .18rem 0 .5rem; }
 .overview-grid { min-width: 0; padding-inline: var(--gutter); container: queue / inline-size; }
+.queue-title { display: flex; align-items: center; flex-wrap: wrap; gap: 0 .65rem; }
+.queue-title .chain-action { padding-inline: 0; }
 .queue-tools { min-height: 3.2rem; margin-bottom: 1.25rem; }
 @container queue (max-width: 40rem) { .queue-tools { align-items: start; flex-direction: column; } }
 .queue-tools h1 { font-size: clamp(1.85rem, 5.5cqi, 2.35rem); }
@@ -307,13 +355,8 @@
 .change-link { gap: .2rem .7rem; padding: .3rem .65rem; margin-block: .5rem; background: var(--surface); border-radius: .7rem; }
 .change-link > :last-child { margin-inline-start: auto; color: var(--muted); }
 
-@media (min-width: 921px) and (min-height: 790px) {
-  .overview .system-chain:not(:has(.chain-key[open])) { position: sticky; top: 0; }
-}
 @media (max-width: 920px) {
-  .main-area:has(.overview) { --gutter: .6rem; padding-inline: calc((100% - var(--measure)) / 2 - var(--gutter)); }
-  .main-area > .overview { margin-top: 0; grid-template-columns: 1fr; gap: 1.25rem; }
-  .overview .system-chain { padding-inline: var(--gutter); }
+  .main-area:has(> .overview) { --gutter: .6rem; padding-inline: calc((100% - var(--measure)) / 2 - var(--gutter)); }
   .chain-map { margin-top: .25rem; }
   .chain-zone { display: grid; grid-template-columns: minmax(0, 1fr); padding-block: .22rem; }
   .chain-zone::before { inset-block: .15rem; }
@@ -325,15 +368,10 @@
   .system-chain .recent-changes > :first-child { display: inline; margin-right: .6rem; font-weight: 395; }
   .system-chain .recent-changes button { display: inline; }
   .system-chain .detail-actions { margin-bottom: .12rem; }
-  .chain-heading h2 { font-size: 1.3rem; }
-  .chain-heading { min-height: 2.7rem; }
   .chain-key { margin-top: .1rem; }
   .chain-node { padding-inline-end: 1.2rem; }
   .detail-actions { justify-content: space-between; }
-  .main-area > .first-use { margin-top: clamp(1rem, 7dvh, 6rem); }
-}
-@container desk (max-width: 42rem) {
-  .main-area > .overview { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+  .main-area:has(> :is(.overview,.first-use)) { padding-block: 1.2rem; }
 }
 @container desk (max-width: 14rem) {
   .chain-node { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding-inline-end: .35rem; }
@@ -397,5 +435,5 @@
   .chain-action:focus-visible, .chain-node:focus-visible { outline-color: Highlight; }
 }
 
-.chain-scope { margin: -.28rem 0 .68rem; font-size: .875rem; color: var(--muted); }
-.chain-scope + .chain-map { margin-top: 0; }
+.chain-scope { margin: 0; font-size: .875rem; color: var(--muted); }
+.chain-heading + .chain-map { margin-top: 0; }

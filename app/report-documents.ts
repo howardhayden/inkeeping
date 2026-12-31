@@ -9,6 +9,7 @@ import type { ExternalContinuityVerification } from "./external-continuity.ts";
 
 export const TECHNICAL_REPORT_FILENAME = "in-keeping-technical-report.html";
 export const PUBLIC_NOTICE_FILENAME = "in-keeping-public-notice.html";
+export const NOTICE_DRAFT_FILENAME = "in-keeping-staff-notice-draft.html";
 export const REPORT_MIME = "text/html;charset=utf-8";
 
 const MAX_TECHNICAL_REPORT_INPUT_BYTES = 8 * 1024 * 1024;
@@ -31,12 +32,19 @@ const PUBLIC_SERVICE_COPY = {
 
 type PublicService = keyof typeof PUBLIC_SERVICE_COPY;
 
-export async function makeTechnicalReportHtml(
+function incompleteClosure(incident: Incident): boolean {
+  return incident.state === "resolved" && (!incident.notes.some((note) => note.trim()) ||
+    !incident.ownerRole.trim() || /^unassigned$/i.test(incident.ownerRole.trim()) || !incident.nextAction.trim());
+}
+
+// All staff report formats derive integrity, scope and counts from the same
+// snapshot. A failed validation is itself important diagnostic information.
+export async function technicalReportData(
   workspace: Workspace,
   _auditState: ReportAuditState = "not-checked",
   generatedAt = new Date().toISOString(),
   context: TechnicalReportContext = {},
-): Promise<string> {
+) {
   // Retained for call-site compatibility; report integrity is derived below
   // from full snapshot validation and never from this caller declaration.
   void _auditState;
@@ -67,7 +75,7 @@ export async function makeTechnicalReportHtml(
   const units = revision.archiveUnits ?? [];
   const serviceRecords = [...(revision.serviceRecords ?? [])].sort((a, b) => a.area.localeCompare(b.area) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
   const openIncidents = incidents.filter((incident) => incident.state !== "resolved");
-  const unsupportedClosures = incidents.filter((incident) => incident.state === "resolved" && (!incident.notes.some((note) => note.trim()) || !incident.ownerRole.trim() || /^unassigned$/i.test(incident.ownerRole.trim()) || !incident.nextAction.trim()));
+  const unsupportedClosures = incidents.filter(incompleteClosure);
   const blockedServices = serviceRecords.filter((record) => record.state === "blocked");
   const reviewServices = serviceRecords.filter((record) => record.state === "review" || record.state === "due");
   const sampleContaminated = incidents.some((incident) => incident.synthetic) || revision.records.some((record) => record.source.format === "fixture");
@@ -101,6 +109,24 @@ export async function makeTechnicalReportHtml(
       ? "Mismatch detected"
       : "Not checked for this export";
 
+  return {
+    snapshotValid, revision, timestamp, findings, incidents, schemas, units, serviceRecords, openIncidents,
+    unsupportedClosures, sampleContaminated, savedCopyStatus, continuityStatus, continuityReason, externalContinuity,
+    evidenceAuthority, evidenceApplications, applicationByDecision, activeEvidence, admittedUnverifiedEvidence, reportState, auditLabel,
+  };
+}
+
+export async function makeTechnicalReportHtml(
+  workspace: Workspace,
+  auditState: ReportAuditState = "not-checked",
+  generatedAt = new Date().toISOString(),
+  context: TechnicalReportContext = {},
+): Promise<string> {
+  const {
+    snapshotValid, revision, timestamp, findings, incidents, schemas, units, serviceRecords, openIncidents,
+    unsupportedClosures, sampleContaminated, savedCopyStatus, continuityStatus, continuityReason, externalContinuity,
+    evidenceAuthority, evidenceApplications, applicationByDecision, activeEvidence, admittedUnverifiedEvidence, reportState, auditLabel,
+  } = await technicalReportData(workspace, auditState, generatedAt, context);
   const documentControl = [
     statusBanner("Current state", reportState, reportState === "Action required" ? "danger" : reportState === "Review required" ? "review" : "neutral"),
     '<dl class="metadata-grid">',
@@ -478,10 +504,10 @@ export async function makeTechnicalReportHtml(
   });
 }
 
-export async function makePublicNoticeHtml(
+export async function publicNoticeData(
   workspace: Workspace,
   generatedAt = new Date().toISOString(),
-): Promise<string> {
+) {
   try {
     await validateWorkspaceSnapshot(workspace);
   } catch {
@@ -490,21 +516,56 @@ export async function makePublicNoticeHtml(
   const timestamp = exactTimestamp(generatedAt);
   const openIncidents = workspace.incidents.filter((incident) => incident.state !== "resolved");
   if (workspace.incidents.some((incident) => incident.synthetic)) throw new Error("Public Notice is unavailable from a workspace containing Sample data incidents. Begin a blank workspace for publication work.");
-  if (workspace.incidents.some((incident) => incident.state === "resolved" && (!incident.notes.some((note) => note.trim()) || !incident.ownerRole.trim() || /^unassigned$/i.test(incident.ownerRole.trim()) || !incident.nextAction.trim()))) throw new Error("Public Notice is unavailable because one or more resolved incidents lack closure evidence, an assigned owner, or a closure criterion or next action. Reopen or document those incidents first.");
+  if (workspace.incidents.some(incompleteClosure)) throw new Error("Public Notice is unavailable because one or more resolved incidents lack closure evidence, an assigned owner, or a closure criterion or next action. Reopen or document those incidents first.");
   const activeEvidence = assessActiveEvidence(workspace);
   if (activeEvidence.blocked) {
     throw new Error(`Public Notice is unavailable because active workspace content is unverified or unattributed. ${activeEvidence.reason}`);
   }
-  const services = [...new Set(openIncidents.map(publicService))].sort();
-  const status = openIncidents.length
-    ? String(openIncidents.length) + " service issue" + (openIncidents.length === 1 ? "" : "s") + " under review"
+  return noticeProjection(openIncidents.map(publicService), timestamp, null);
+}
+
+export async function noticeDraftData(
+  workspace: Workspace,
+  generatedAt = new Date().toISOString(),
+) {
+  const snapshot = await validateWorkspaceSnapshot(workspace);
+  const open = snapshot.incidents.filter(incident => incident.state !== "resolved");
+  return noticeProjection(open.map(publicService), exactTimestamp(generatedAt), {
+    sample: snapshot.incidents.some(incident => incident.synthetic)
+      || activeRevision(snapshot).records.some(record => record.source.format === "fixture"),
+    incomplete: snapshot.incidents.some(incompleteClosure),
+  });
+}
+
+// Only allowlisted service categories reach either renderer. Keep the draft
+// classification in the document itself even if someone renames the file.
+function noticeProjection(open: PublicService[], timestamp: string, draft: { sample: boolean; incomplete: boolean } | null) {
+  const services = [...new Set(open)].sort().map((service) => [service, PUBLIC_SERVICE_COPY[service]]);
+  const mark = draft?.sample ? "Staff draft · Sample data · Do not publish" : "Staff draft · Do not publish";
+  const status = open.length
+    ? String(open.length) + " service issue" + (open.length === 1 ? "" : "s") + " under review"
+    : draft?.incomplete ? "Service status needs review"
     : "No active incident is recorded in this workspace";
 
+  return { services, timestamp, draft, mark, status };
+}
+
+export async function makePublicNoticeHtml(workspace: Workspace, generatedAt = new Date().toISOString()): Promise<string> {
+  return renderNotice(await publicNoticeData(workspace, generatedAt));
+}
+
+export async function makeNoticeDraftHtml(workspace: Workspace, generatedAt = new Date().toISOString()): Promise<string> {
+  return renderNotice(await noticeDraftData(workspace, generatedAt));
+}
+
+function renderNotice({ services, timestamp, draft, mark, status }: ReturnType<typeof noticeProjection>) {
   const currentStatus = [
-    statusBanner("Library service update", status, openIncidents.length > 0 ? "danger" : "review"),
+    statusBanner(draft?.sample ? "Sample service status" : "Library service update", status, services.length > 0 ? "danger" : "review"),
+    draft?.incomplete ? '<p class="handling-note">Some resolved incidents have incomplete closure details. Check them in Incidents before relying on this status.</p>' : "",
     '<p class="lead">',
-    openIncidents.length
+    services.length
       ? "Library staff are reviewing the affected service paths. The notice below contains only information needed to seek access or assistance."
+      : draft?.incomplete ? "Confirm the current service status with staff."
       : "No active incident is recorded in this workspace. This does not show that every service was checked or working; confirm current service state through the institution's authoritative process before publication.",
     "</p>",
   ].join("");
@@ -514,9 +575,9 @@ export async function makePublicNoticeHtml(
         "public-service-table",
         "Current public service guidance",
         ["Service", "What you can do"],
-        services.map((service) => [service, PUBLIC_SERVICE_COPY[service]]),
+        services,
       )
-    : emptyOutput("No affected services are currently listed.");
+    : emptyOutput(draft?.incomplete ? "Check the affected services with staff." : "No affected services are currently listed.");
 
   const noticeBoundary = [
     flowFigure(
@@ -538,14 +599,17 @@ export async function makePublicNoticeHtml(
     + boundary("Accessible assistance", "Ask for the response format or access route that works for you. Staff can check alternate copies, request paths, or follow-up methods.")
     + boundary("Notice generated", displayTime(timestamp), timestamp)
     + boundary("Evidence scope", "This draft reflects only open incident records present in one local workspace. Absence here is not an institutional all-clear, and the browser clock is not trusted time.")
-    + boundary("Privacy", "This public file excludes catalog and archive records, service-register fields, record identifiers, staff notes, incident evidence, configuration, revision digests, and audit history.")
+    + boundary("Privacy", (draft ? "This staff draft" : "This public file") + " excludes catalog and archive records, service-register fields, record identifiers, staff notes, incident evidence, configuration, revision digests, and audit history.")
     + "</div>";
 
   return reportDocument({
-    title: "Library service update — Public notice",
-    eyebrow: "POST-RUN NOTEBOOK · PUBLIC NOTICE",
-    classification: "Draft public information — approval required",
-    description: "A plain-language draft generated solely from open incident records present in a redacted local projection. Publication requires current institutional review and approval.",
+    title: draft ? "Library service update — Staff draft" : "Library service update — Public notice",
+    eyebrow: draft ? "IN KEEPING · STAFF REVIEW" : "POST-RUN NOTEBOOK · PUBLIC NOTICE",
+    classification: draft ? mark : "Draft public information — approval required",
+    description: draft
+      ? "For internal review only. This local copy is unverified. Confirm service conditions independently before preparing a public notice."
+      : "A plain-language draft generated solely from open incident records present in a redacted local projection. Publication requires current institutional review and approval.",
+    watermark: draft ? mark : undefined,
     generatedAt: timestamp,
     cells: [
       notebookCell(1, "Current status", currentStatus),
@@ -559,6 +623,7 @@ export async function makePublicNoticeHtml(
 function reportDocument(input: {
   title: string;
   staff?: boolean;
+  watermark?: string;
   eyebrow: string;
   classification: string;
   description: string;
@@ -576,7 +641,10 @@ function reportDocument(input: {
     '<meta name="generator" content="IN KEEPING post-run notebook renderer">',
     '<meta name="font-license" content="Jost · Copyright 2020 The Jost Project Authors · SIL Open Font License 1.1">',
     "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'\">",
-    "<title>", html(input.title), "</title><style>", reportStyles(), input.staff ? STAFF_INDEX_CSS : "", "</style></head><body>",
+    "<title>", html(input.title), "</title><style>", reportStyles(), input.staff ? STAFF_INDEX_CSS : "",
+    input.watermark ? ".print-mark{display:none}@media print{@page{margin-top:20mm}.print-mark{display:block;position:fixed;top:-12mm;color:var(--red);font-weight:500}}" : "",
+    "</style></head><body>",
+    input.watermark ? '<span class="print-mark" aria-hidden="true">' + html(input.watermark) + "</span>" : "",
     '<a class="skip-link" href="#report-main">Skip to report</a>',
     '<div class="notebook-shell"><header class="document-header"><div>',
     '<p class="document-eyebrow">', html(input.eyebrow), "</p>",
@@ -590,6 +658,10 @@ function reportDocument(input: {
     "<footer><span>IN KEEPING · Library systems continuity</span><span>Generated locally · Static HTML · No runtime or network requests</span></footer>",
     "</div></body></html>",
   ].join("");
+  return boundedReport(document);
+}
+
+export function boundedReport(document: string): string {
   if (new TextEncoder().encode(document).byteLength > MAX_REPORT_OUTPUT_BYTES) {
     throw new Error("The report exceeds the 32 MiB output boundary.");
   }

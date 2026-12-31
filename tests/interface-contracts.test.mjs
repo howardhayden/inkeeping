@@ -110,7 +110,7 @@ test("storage quarantine is retained, inspected, and only copied into a new name
   assert.match(ui, /inspectLocalWorkspaceRecoveryCandidate\(choice\.workspaceId, choice\.generation\)/);
   assert.match(ui, /reconstructLocalWorkspaceFromQuarantine\(candidate\.workspaceId, candidate\.generation, candidate\.payloadDigest, newName\)/);
   assert.match(ui, /The original quarantine remains unchanged/);
-  assert.match(ui, /disabled=\{busy \|\| storageQuarantined \|\| manifests\.length === 0\}/);
+  assert.match(ui, /disabled=\{busy \|\| backupBusy \|\| storageQuarantined \|\| \(!manifests\.length && !slots\.length\)\}/);
 });
 
 test("named local workspaces replace fixed slot selection", () => {
@@ -165,13 +165,15 @@ test("identity and global status copy use the finished product language", () => 
   assert.doesNotMatch(favicon, /#077995/i);
 });
 
-test("outward artifacts share integrity, sample, and stale-session gates", () => {
+test("verified exports retain integrity, sample and stale-session gates independently of local copies", () => {
   assert.match(ui, /const outputGate: OutputGate = sampleContaminated/);
   assert.match(ui, /activeLocalStale[\s\S]+Outputs are blocked because the named saved workspace changed in another tab/);
   assert.ok((ui.match(/outputGate=\{outputGate\}/g) ?? []).length >= 4);
   assert.match(ui, /disabled=\{outputGate\.blocked\}/);
   assert.match(ui, /disabled=\{busy \|\| outputGate\.blocked\}/);
-  assert.match(ui, /const formatted = outputGate\.blocked \? ""/);
+  assert.match(ui, /formatRecords\(\[record\], exchangeFormat, layout\)/);
+  assert.match(ui, /deliver\("working", lease => makeWorkingFile\(lease\.artifactWorkspace, request\)\)/);
+  assert.match(freshness, /mode === "working" && initial\.savedCopyStatus === "stale"/);
   assert.match(ui, /Ordinary outward artifacts require a named, saved workspace/);
   assert.match(ui, /Save the current workspace before generating ordinary outward artifacts/);
   assert.match(ui, /verifyOutputFreshness\(workspace/);
