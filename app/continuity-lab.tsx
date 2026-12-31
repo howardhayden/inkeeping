@@ -1,5 +1,15 @@
+import { deleteLegacySlot, inspectLegacySlotForDeletion, listLegacySlots, reviewLegacySlot, type LegacySlot } from "./legacy-slots";
+import { readLegacyConversion } from "./legacy-conversion";
+import { backupEvidence, openBackupSuccessor } from "./backup-successor";
+import { DiscoveryPreview } from "./discovery-preview";
+import { MARKDOWN_MIME, TECHNICAL_MARKDOWN_FILENAME, PUBLIC_MARKDOWN_FILENAME, makeTechnicalReportMarkdown, makePublicNoticeMarkdown } from "./report-markdown";
+import { LegacyJsonChoice, CustomNoteChoice, ConversionForm, ConvertButton, ConverterContext, FileConverter } from "./metadata-converter";
+import { archiveFormatNote, conversionFileTypes, catalogFormatNote, conversionError, mayBeArchive, sourceLabel, type FileReview } from "./metadata-conversion";
+import { blankIncidentTemplate, containsSampleData, makeWorkingFile, type WorkingFileRequest } from "./working-files";
 import { InlineInput, InlineText } from "./inline-value";
 import { ReadingSheet } from "./workspace-guide";
+import { DialogPresence, useDialogLeaving } from "./dialog-presence";
+import { useReadingChange, useQueuePosition } from "./reading-motion";
 import { useDialogDismiss } from "./dialog-dismiss";
 import { apple, draftDestination, plainKey, revealControl } from "./keyboard";
 import { entersReader, ListDivider, WorkspaceWindow, useViewTrail, views, viewJumps, type View } from "./workspace-window";
@@ -37,6 +47,7 @@ import {
   upsertArchiveUnit,
   upsertServiceRecord,
   validateWorkspaceSnapshot,
+  type CatalogLayout,
   type CatalogRecord,
   type CatalogRecordPatch,
   type Finding,
@@ -77,14 +88,14 @@ import {
 } from "./lab-storage";
 import { DATA_FORMAT_RULES, EXCHANGE_FORMATS, RECORD_FORMATS, exchangeFilename, exchangeMime, formatRecords, type ExchangeFormat } from "./record-formats";
 import { reviewPublicHttpsUrl } from "./public-url.ts";
-import { ARCHIVE_EXCHANGE_FORMATS, ARCHIVE_FIELD_KINDS, ARCHIVE_LEVELS, ARCHIVE_PROFILES, ARCHIVE_RECORD_TYPES, archiveFilename, archiveMime, formatArchive, makeArchiveSchema, normalizeArchiveEditorValues, parseOneValuePerLine, parseOneValuePerLineDraft, type ArchiveField, type ArchiveImportReview, type ArchiveProfile, type ArchiveRecordType, type ArchiveSchema, type ArchiveUnit, type ArchiveValue, type ArchiveExchangeFormat } from "./archival-schemas";
+import { hasCustomEadValues, ARCHIVE_EXCHANGE_FORMATS, ARCHIVE_FIELD_KINDS, ARCHIVE_LEVELS, ARCHIVE_PROFILES, ARCHIVE_RECORD_TYPES, archiveFilename, archiveMime, formatArchive, makeArchiveSchema, normalizeArchiveEditorValues, parseOneValuePerLine, parseOneValuePerLineDraft, type ArchiveField, type ArchiveImportReview, type ArchiveProfile, type ArchiveRecordType, type ArchiveSchema, type ArchiveUnit, type ArchiveValue, type ArchiveExchangeFormat } from "./archival-schemas";
 import { makePublicNoticeHtml, makeTechnicalReportHtml, PUBLIC_NOTICE_FILENAME, REPORT_MIME, TECHNICAL_REPORT_FILENAME } from "./report-documents.ts";
 import { SERVICE_AREAS, SERVICE_RECORD_DEFINITIONS, formatServiceRegister, makeServiceRecord, serviceDefinition, serviceFilename, serviceMime, type ServiceArea, type ServiceFieldDefinition, type ServiceRecord, type ServiceValue } from "./service-register";
 import { consumeWorkspaceBackupReview, makeWorkspaceBackup, reviewWorkspaceBackup, workspaceBackupFilename, WORKSPACE_BACKUP_MIME, type WorkspaceBackupReview } from "./workspace-backups";
 import { pageContaining, paginate, type PageSlice } from "./list-pagination";
 import { verifyOutputFreshness, type OutputFreshnessLease, type OutputFreshnessMode } from "./output-freshness.ts";
 import { CONTINUITY_ACKNOWLEDGMENT, type ContinuityVerification } from "./continuity-anchor.ts";
-import { canonicalDigest as canonicalEvidenceDigest, createEvidenceWarningManifest, EVIDENCE_TIME_BASIS } from "./evidence-authority.ts";
+import { EVIDENCE_TIME_BASIS } from "./evidence-authority.ts";
 import type { ExternalContinuityVerification } from "./external-continuity.ts";
 import { activateBrowserFile, type BrowserFileDisposition } from "./browser-file-activation.ts";
 import { prepareSourceImport } from "./source-preservation.ts";
@@ -118,11 +129,39 @@ function useArtifactFreshness(): ArtifactDeliveryBroker {
   return useContext(ArtifactFreshnessContext);
 }
 
+const WorkingFileContext = createContext({ reason: "", sample: false });
+
+function WorkingAction({ request, children, disabled = false }: {
+  request: WorkingFileRequest; children: string; disabled?: boolean;
+}) {
+  const { reason, sample } = useContext(WorkingFileContext);
+  const deliver = useArtifactFreshness();
+  const [error, setError] = useState("");
+  const description = useId();
+  return <span className="working-action">
+    <button type="button" className="chain-action" aria-describedby={description} disabled={disabled || Boolean(reason)}
+      onClick={async () => {
+        setError("");
+        try {
+          await deliver("working", lease => makeWorkingFile(lease.artifactWorkspace, request));
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : "Could not prepare a working file.");
+        }
+      }}>{children}</button>
+    <small id={description} className={reason ? "field-help" : "sr-only"}>
+      {reason || (sample ? "Sample data. For staff review only." : "Unverified working copy of applied changes in this tab.")}
+    </small>
+    {error && <span role="alert" className="field-error">{error}</span>}
+  </span>;
+}
+
 function missingExternalContinuity(reason = "No signed witness chain and separately obtained current policy digest have been verified for this saved generation."): ExternalContinuityVerification {
   return { status: "policy-pin-missing", reason, witnessDigest: null, policyId: null, policyRevision: null, policyDigest: null, topology: null };
 }
 
-function useDraftRegistration(dirty: boolean, reset: () => void): string {
+function useDraftRegistration(changed: boolean, reset: () => void): string {
+  const leaving = useDialogLeaving();
+  const dirty = changed && !leaving;
   const id = useId();
   const { register } = useContext(DraftGuardContext);
   const resetRef = useRef(reset);
@@ -152,13 +191,13 @@ async function readLocalWorkspaceListing(): Promise<{ workspaces: LocalWorkspace
   }
 }
 
-const catalogFileTypes = ".xml,.marcxml,.json,.jsonld,.ris,.bib,.bibtex,.csv,.tsv,.mrk,.mrc.txt,application/xml,text/xml,application/json,application/ld+json,text/plain,text/csv,text/tab-separated-values";
-const initialOverview = { stage: null as Stage | null, kind: "initial" as "initial" | "blocking" | "all" | "finding" | "incident", page: 0 };
+const initialOverview = { expanded: false, stage: null as Stage | null, kind: "initial" as "initial" | "blocking" | "all" | "finding" | "incident", page: 0 };
 type OverviewState = typeof initialOverview;
 
 function focusDestination(id: string) {
   const target = document.getElementById(id) ?? document.getElementById("main");
   if (!target) return;
+  if (id === "workspace-backup-heading" && target.parentElement instanceof HTMLDetailsElement) target.parentElement.open = true;
   const split = target.closest<HTMLElement>(".inspector")?.closest<HTMLElement>(".split-view");
   if (split) {
     split.dataset.reading = "true";
@@ -260,7 +299,14 @@ function incidentEntry(incident: Incident, titles?: Map<string, string>): Jump {
 
 function workspaceEntries(revision: Revision, records: Jump[], incidents: Jump[], links: ChangeLink[]): Jump[] {
   const schemas = new Map(revision.archiveSchemas?.map(schema => [schema.id, schema]));
-  const items: Jump[] = [...viewJumps, ...registerJumps, ...records, ...incidents];
+  const items: Jump[] = [...viewJumps, {
+    kind: "tool", id: "convert", label: "Convert a file", hint: "Metadata",
+    keywords: "converter conversion metadata formats library catalog archival crosswalk file without import verify " +
+      [...EXCHANGE_FORMATS, ...ARCHIVE_EXCHANGE_FORMATS].map(item => item.label).join(" "),
+  }, {
+    kind: "tool", id: "discovery-preview", label: "Public discovery", hint: "Reader preview",
+    keywords: "reader view patron preview search library catalog request eligibility",
+  }, ...registerJumps, ...records, ...incidents];
   for (const link of links) {
     items.push({
       kind: "change", id: link.id, label: link.label,
@@ -285,11 +331,6 @@ function workspaceEntries(revision: Revision, records: Jump[], incidents: Jump[]
   }
   for (const schema of schemas.values()) items.push({ kind: "schema", label: schema.name, id: schema.id, hint: "v" + schema.version });
   return items;
-}
-
-function containsSampleData(workspace: Workspace) {
-  return workspace.incidents.some(incident => incident.synthetic)
-    || activeRevision(workspace).records.some(record => record.source.format === "fixture");
 }
 
 type RevealEntry = (id: string, schemaId?: string) => boolean;
@@ -323,9 +364,15 @@ export function ContinuityLab() {
   const [findingVisit, setFindingVisit] = useState(0);
   const [selectedFinding, setSelectedFinding] = useState("");
   const [selectedIncidentId, setSelectedIncidentId] = useState("");
+  const [discoveryOpen, setDiscoveryOpen] = useState(false);
+  const [converter, setConverter] = useState<{ source?: FileReview } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  useReadingChange(importOpen && converter ? "convert" : "review", "#import-panel .converter, #import-panel .import-source");
   const [deciding, setDeciding] = useState(false);
-  const [review, setReview] = useState<ImportReview | null>(null);
+  const [fileReview, setReview] = useState<FileReview | null>(null);
+  const [conversionOnly, setConversionOnly] = useState(false);
+  const review = fileReview && !conversionOnly && "records" in fileReview ? fileReview : null;
+  const convertible = fileReview && !conversionError(fileReview) ? fileReview : null;
   const [sourcePackage, setSourcePackage] = useState<File | null>(null);
   const [preservationError, setPreservationError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -433,7 +480,7 @@ export function ContinuityLab() {
     return () => panel.close();
   }, [importOpen]);
   useLayoutEffect(() => {
-    if (!workspace || !pendingFocus.current) return;
+    if (!workspace || trail.turning || !pendingFocus.current) return;
     const destination = pendingFocus.current;
     pendingFocus.current = "";
     focusDestination(destination);
@@ -472,11 +519,15 @@ export function ContinuityLab() {
   const blockingFindings = findings.filter((finding) => finding.severity === "error" || finding.severity === "warning");
   const sampleContaminated = Boolean(workspace && containsSampleData(workspace));
   const activeEvidence = workspace ? assessActiveEvidence(workspace) : null;
+  const workingIssue = busy ? "Wait for the current task to finish."
+    : hasDraftChanges ? "Apply or discard unfinished edits first."
+    : storageInspection || activeLocalStale ? "Resolve the saved copy warning in Reports first."
+    : auditState === "invalid" ? "This workspace failed its integrity check." : "";
   // Match the first actionable blocker. A signature cannot fix unverified source data.
   const outputGate: OutputGate = sampleContaminated
-    ? { blocked: true, reason: "Sample data is for staff review only. Choose Start blank working copy in Reports for real records.", detail: "Ordinary compatibility and operational outputs are blocked because this workspace contains Sample data. Use the Technical Report or a plaintext workspace backup for review, or begin blank for production work." }
+    ? { blocked: true, reason: "Sample data is for staff review only. Choose Start blank working copy in Reports for real records.", detail: "Verified exports are unavailable for sample data. You can download sample files for practice." }
     : activeEvidence?.blocked
-      ? { blocked: true, reason: "Some data lacks a verified source. Review it in the Technical report. A workspace check alone cannot clear this restriction.", detail: `Ordinary outward artifacts are blocked by active unverified or unattributed content. ${activeEvidence.reason} Use the Technical Report or workspace backup for review; no local parser or continuity checkpoint can grant this content authority.` }
+      ? { blocked: true, reason: "Some data lacks a verified source. You can still download working copies and staff drafts.", detail: `Ordinary outward artifacts are blocked by active unverified or unattributed content. ${activeEvidence.reason} A local check cannot verify the source. Use the Technical report to review it.` }
     : busy
       ? { blocked: true, reason: "Wait for the current task to finish before exporting.", detail: "Ordinary outward artifacts wait until the current workspace operation finishes." }
     : hasDraftChanges
@@ -486,15 +537,15 @@ export function ContinuityLab() {
     : activeLocalStale
       ? { blocked: true, reason: "Another tab changed this workspace. In Reports, duplicate this session to keep your work or reload the saved copy.", detail: "Outputs are blocked because the named saved workspace changed in another tab. Reload it or deliberately duplicate this session before generating artifacts." }
     : !activeLocal
-      ? { blocked: true, reason: "Save this workspace in the browser. Exports require a verified copy.", detail: "Ordinary outward artifacts require a named, saved workspace so the exact saved generation can be rechecked when the file is created." }
+      ? { blocked: true, reason: "Save this workspace in the browser to begin verification. Working copies are available without verification.", detail: "Ordinary outward artifacts require a named, saved workspace so the exact saved generation can be rechecked when the file is created." }
     : dirty
-      ? { blocked: true, reason: "Save the workspace, then verify the new copy in Reports before exporting.", detail: "Save the current workspace before generating ordinary outward artifacts so the exact saved generation can be rechecked." }
+      ? { blocked: true, reason: "Save the workspace, then verify the new copy in Reports for a verified export.", detail: "Save the current workspace before generating ordinary outward artifacts so the exact saved generation can be rechecked." }
     : auditState !== "valid"
       ? { blocked: true, reason: auditState === "invalid" ? "The workspace failed its checks. Review the Technical report before sharing any data." : "Wait for the workspace check to finish before exporting." }
     : blockingFindings.length > 0
       ? { blocked: true, reason: "Open Findings and resolve catalog errors and warnings. Informational notices can stay.", detail: "Compatibility and operational outputs are blocked while error or warning metadata findings remain. Informational duplicate notices remain visible in the Technical Report but do not permanently disable export." }
     : activeLocal.externalContinuity.status !== "trusted-match" || !activeLocal.externalProof
-      ? { blocked: true, reason: "Open Continuity checkpoint in Reports. Your library needs to verify this saved copy before you can export.", detail: `Ordinary outward artifacts require this exact saved generation to match a signed witness chain under the exact current policy digest obtained through a separate trust channel. ${activeLocal.externalContinuity.reason}` }
+      ? { blocked: true, reason: "Open Continuity checkpoint in Reports. Your library needs to verify this saved copy for a verified export.", detail: `Ordinary outward artifacts require this exact saved generation to match a signed witness chain under the exact current policy digest obtained through a separate trust channel. ${activeLocal.externalContinuity.reason}` }
     : { blocked: false, reason: "" };
 
   const deliverOutwardArtifact = useCallback<ArtifactDeliveryBroker>(async (mode, prepare) => {
@@ -524,19 +575,22 @@ export function ContinuityLab() {
     }
   }, [activeLocal, dirty, workspace]);
 
-  function visit(next: View) {
-    if (view === next) {
+  function visit(next: View, turn = false) {
+    if (view === next && !trail.turning) {
       document.getElementById("main")?.focus({ preventScroll: true });
       return true;
     }
-    if (!changeView(next, next === "overview" && overviewOrigin ? overviewOrigin : "main")) return false;
+    if (!changeView(next, next === "overview" && overviewOrigin ? overviewOrigin : "main", turn)) return false;
     if (next === "changes") setLinkedIncident("");
     if (next === "incidents") setActiveLink("");
     return true;
   }
 
   function choose(item: Jump, findingLabel?: string) {
-    if (item.kind === "change") {
+    if (item.kind === "tool") {
+      if (item.id === "discovery-preview") setDiscoveryOpen(true);
+      else setConverter({});
+    } else if (item.kind === "change") {
       const link = workspace?.changeLinks?.find(candidate => candidate.id === item.id);
       if (!link || busy || (view === "changes" && !confirmDraftDiscard())) return false;
       if (!changeView("changes", `revision-${link.revisionId}`)) return false;
@@ -712,6 +766,11 @@ export function ContinuityLab() {
   }
 
   function closeImport() {
+    if (converter) {
+      pendingFocus.current = "convert-import";
+      setConverter(null);
+      return;
+    }
     if (busy || !mayLeaveReview()) return;
     pendingFocus.current = "import-command";
     setDeciding(false);
@@ -743,8 +802,15 @@ export function ContinuityLab() {
     setPreservationError("");
     setReview(null);
     await runBusy(async () => {
-      const prepared = await prepareSourceImport(file, "catalog");
-      setReview(prepared.review);
+      // A generic drop may be a finding aid. Keep the archive review for
+      // conversion and preservation only. Catalog admission stays separate.
+      const catalog = await prepareSourceImport(file, "catalog");
+      const compatible = await readLegacyConversion(file, catalog.review);
+      const archive = mayBeArchive(file, compatible) ? await prepareSourceImport(file, "archive") : null;
+      const prepared = archive && !archive.review.blocked ? archive : catalog;
+      const legacy = prepared === catalog && compatible !== catalog.review && !conversionError(compatible);
+      setConversionOnly(legacy);
+      setReview(legacy ? compatible : prepared.review);
       setSourcePackage(prepared.packageFile);
       setPreservationError(prepared.preservationError);
     });
@@ -763,7 +829,6 @@ export function ContinuityLab() {
       setReview(null);
       setDeciding(false);
       pendingFocus.current = "import-command";
-      if (fileRef.current) fileRef.current.value = "";
       setImportOpen(false);
     });
   }
@@ -952,7 +1017,7 @@ export function ContinuityLab() {
   }
 
   async function forgetAll() {
-    if (!confirm("Delete every saved local workspace from this browser? The current session will remain open but will no longer be saved locally. Exported files will not be affected.")) return;
+    if (!confirm("Delete every saved local workspace from this browser, including any earlier A, B and C slots? The current session will remain open but will no longer be saved locally. Exported files will not be affected.")) return;
     await runBusy(async () => {
       await clearLocalWorkspaces();
       sessionVersion.current += 1;
@@ -973,14 +1038,7 @@ export function ContinuityLab() {
       return false;
     }
     const reviewedWorkspace = snapshot.workspace;
-    const warningManifest = await createEvidenceWarningManifest(snapshot.digest, snapshot.envelope.parserProfile, [{
-      severity: "warning", code: "STRUCTURE_ONLY_AUTHORITY_UNVERIFIED", entityId: null, label: "Backup structure is not authority", detail: "Backup validation and internal consistency do not establish origin, custody, completeness, or truth.", occurrenceKey: "semantic-authority-boundary",
-    }]);
-    const evidence = {
-      source: { kind: "workspace-backup" as const, filename: snapshot.filename, format: snapshot.envelope.parserProfile, bytes: snapshot.bytes, sha256: snapshot.digest },
-      review: { structuralStatus: "passed" as const, canonicalPayloadSha256: await canonicalEvidenceDigest(reviewedWorkspace), parserProfile: snapshot.envelope.parserProfile, warningManifest },
-      scope: { kind: "workspace" as const, entityIds: [reviewedWorkspace.activeRevisionId] },
-    };
+    const evidence = await backupEvidence(snapshot);
     if (disposition.decision !== "admit-unverified") {
       return runBusy(async () => {
         const next = await recordEvidenceDisposition(
@@ -999,11 +1057,13 @@ export function ContinuityLab() {
         updateSession(next, `Backup ${disposition.decision === "withdraw" ? "withdrawal" : "rejection"} recorded in this tab. Your records are unchanged.`);
       });
     }
-    if (!confirmDraftDiscard("Open this backup in place of the current session? Unsaved work in this tab will be lost. Saved workspaces stay intact. The backup opens as an unverified copy. Saving it does not verify its contents.", true, dispositionId)) return false;
+    const full = reviewedWorkspace.audit.length >= MAX_AUDIT_EVENTS;
+    if (full) {
+      if (!confirmDraftDiscard("Start an unverified successor from this backup? Its audit log is full. The new log references the original terminal hash. Keep the original file for the complete history. Unsaved changes in this tab will be lost. Saved workspaces stay intact.", true, dispositionId)) return false;
+    } else if (!confirmDraftDiscard("Open this backup in place of the current session? Unsaved work in this tab will be lost. Saved workspaces stay intact. The backup opens as an unverified copy. Saving it does not verify its contents.", true, dispositionId)) return false;
     const expectedSessionVersion = sessionVersion.current;
     return runBusy(async () => {
-      if (reviewedWorkspace.audit.length >= MAX_AUDIT_EVENTS) throw new Error("The reviewed backup audit ledger is full. Preserve it for diagnosis and create an explicitly accepted successor before continuing.");
-      const next = await recordEvidenceDisposition(reviewedWorkspace, evidence, disposition, "Open workspace backup as unverified evidence", {
+      const next = full ? await openBackupSuccessor(reviewed, disposition) : await recordEvidenceDisposition(reviewedWorkspace, evidence, disposition, "Open workspace backup as unverified evidence", {
         outcome: "applied",
         reason: "workspace-backup-opened",
         detail: "The reviewed backup replaced the working session as unverified evidence; it did not become authoritative.",
@@ -1012,7 +1072,7 @@ export function ContinuityLab() {
       });
       if (sessionVersion.current !== expectedSessionVersion) throw new Error("The current session changed while the backup was opening. Review the backup again before replacing it.");
       replaceSession(next, null, true);
-      setNotice(`Opened “${next.name}” as an unverified backup. Save the workspace to keep it in this browser. Restored content is for review only. A local baseline cannot clear it for export.`);
+      setNotice(full ? "Opened an unverified successor with a new audit log. Keep the original backup for its full history." : `Opened “${next.name}” as an unverified backup. Save the workspace to keep it in this browser. You can download working copies. Verified exports stay off.`);
     });
   }
 
@@ -1021,7 +1081,7 @@ export function ContinuityLab() {
   }
 
   const backToQueue = overview.stage && <button className="chain-action back-to-queue" type="button"
-    onClick={() => changeView("overview", overviewOrigin || `node-${overview.stage}`)}>
+    onClick={() => changeView("overview", overviewOrigin || (overview.expanded ? `node-${overview.stage}` : "attention-title"))}>
     Back to {STAGE_NAME[overview.stage]}
   </button>;
   const emptyCopy = !activeLocal && !dirty && !hasWorkspaceContent(workspace);
@@ -1073,7 +1133,12 @@ export function ContinuityLab() {
   return (
     <ArtifactFreshnessContext.Provider value={deliverOutwardArtifact}>
     <DraftGuardContext.Provider value={draftGuard}>
-    <WorkspaceWindow trail={trail} allowPreview={!hasDraftChanges && !busy} onVisit={visit}
+    <ConverterContext.Provider value={source => {
+      if (importOpen) pendingFocus.current = "import-title";
+      setConverter({ source });
+    }}>
+    <WorkingFileContext.Provider value={{ reason: workingIssue, sample: sampleContaminated }}>
+    <WorkspaceWindow starting={starting} trail={trail} allowPreview={!hasDraftChanges && !busy} onVisit={visit}
       onWorkspace={showWorkspace} onJump={() => setJumpOpen(true)}
       importButton={importButtonRef} importOpen={importOpen}
       onImport={() => { pendingFocus.current = "import-title"; setImportOpen(true); }}
@@ -1084,7 +1149,9 @@ export function ContinuityLab() {
           <span className="sr-only">Library systems continuity workbench</span>
         </div>
       }>
-      {workspaceOpen === "resume" ? (
+      <DialogPresence>{discoveryOpen && <DiscoveryPreview records={records} initialId={view === "records" ? selectedRecord?.id : undefined} onClose={() => setDiscoveryOpen(false)} />}</DialogPresence>
+      <DialogPresence>{converter && !importOpen && <FileConverter initial={converter.source} onClose={() => setConverter(null)} />}</DialogPresence>
+      <DialogPresence>{workspaceOpen === "resume" ? (
         <ReadingSheet title="Saved workspaces" onClose={() => setWorkspaceOpen(null)} busy={busy}>
           <p className="sheet-foot">Choose a copy saved in this browser.</p>
           <ul className="resume-list" role="list">
@@ -1104,10 +1171,10 @@ export function ContinuityLab() {
         draftTarget={draftTarget}
         onSave={name => activeLocal ? saveCurrentWorkspace() : createNamedWorkspace(name, true)}
         onClose={() => { setWorkspaceOpen(null); setDraftTarget(null); }}
-        onManage={manageWorkspaces} />}
-      {jumpOpen && <QuickOpen items={destinations} memory={lastSearch} onRemember={setLastSearch} onChoose={choose} onDismiss={() => setJumpOpen(false)} />}
+        onManage={manageWorkspaces} />}</DialogPresence>
+      <DialogPresence>{jumpOpen && <QuickOpen items={destinations} memory={lastSearch} onRemember={setLastSearch} onChoose={choose} onDismiss={() => setJumpOpen(false)} />}</DialogPresence>
 
-      {starting && !importOpen && <input ref={fileRef} type="file" hidden accept={catalogFileTypes}
+      {starting && !importOpen && <input ref={fileRef} type="file" hidden accept={conversionFileTypes}
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
@@ -1116,36 +1183,47 @@ export function ContinuityLab() {
           setImportOpen(true);
           void handleFile(file);
         }} />}
-      {importOpen && (
+      <DialogPresence>{importOpen && (
         <dialog ref={importSheet} id="import-panel" className="import-panel" aria-labelledby="import-title" aria-busy={busy} {...importEvents}>
           <div className="panel-heading">
             <div>
-              <h2 tabIndex={-1} id="import-title">{deciding ? "Record a decision" : "Review import"}</h2>
-              <p>{deciding ? review?.filename : "Exchange files up to 5 MiB · *.in-keeping.json up to 32 MiB"}</p>
+              <h2 tabIndex={-1} id="import-title">{converter ? "Convert a file" : deciding ? "Record a decision" : "Review import"}</h2>
+              {!converter && <p>{deciding ? review?.filename : "Exchange files up to 5 MiB · *.in-keeping.json up to 32 MiB"}</p>}
             </div>
-            <button className="icon-button" type="button" disabled={busy} onClick={closeImport} aria-label="Close import panel">×</button>
+            {converter ? <button type="button" className="chain-action" onClick={closeImport}>Back to import</button>
+              : <button className="icon-button" type="button" disabled={busy} onClick={closeImport} aria-label="Close import panel">×</button>}
           </div>
+          {converter && <ConversionForm initial={converter.source} />}
+          <div hidden={Boolean(converter)}>
           <ReviewAnnouncements label="Import review" busy={busy} summary={review?.summary ?? ""} blocked={review?.blocked ?? false} />
           {notice && <p role="status" className="field-help">{notice}</p>}
           <div hidden={deciding}>
             <div className="import-source" {...fileDrag} onDrop={acceptDrop}>
               <label className="choose-file">
-                <span>{review ? "Choose another file…" : "Choose a file…"}</span>
-                <input ref={fileRef} type="file" aria-label="Choose library data" aria-describedby="import-formats"
-                  accept={catalogFileTypes} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void handleFile(file); }} disabled={busy} />
+                <span>{fileReview ? "Choose another file…" : "Choose a file…"}</span>
+                <input type="file" aria-label="Choose library data" aria-describedby="import-formats"
+                  accept={conversionFileTypes} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void handleFile(file); }} disabled={busy} />
               </label>
               <span>{busy ? "Working…" : "or drop a file here"}</span>
               <button className="secondary-button" type="button" onClick={() => resetWorkspace(true)} disabled={busy}>Sample data</button>
             </div>
-            <details className="import-formats"><summary id="import-formats">Supported formats</summary><p>MARCXML, MARC mnemonic, Dublin Core, MODS, IN KEEPING JSON, CSL-JSON, JSON-LD, RIS, BibTeX, CSV, and TSV.</p></details>
+            {!convertible && <ConvertButton inReview disabled={busy} />}
+            <details className="import-formats"><summary id="import-formats">Supported formats</summary><p>MARCXML, MARC mnemonic, Dublin Core, MODS, IN KEEPING JSON, CSL-JSON, JSON-LD, RIS, BibTeX, CSV, and TSV. You can also convert an archival file here. To add it to the workspace, use Archives.</p></details>
             {review && <ImportReviewCard key={`${review.digest}:${review.filename}`} review={review} />}
-            <PreservationDownload key={review?.digest ?? sourcePackage?.name} file={sourcePackage} error={preservationError} />
+            {fileReview && conversionOnly && <p role="status" className="field-help">
+              <bdi>{fileReview.filename}</bdi> · Earlier {sourceLabel(fileReview)} file. Convert to IN KEEPING JSON before importing to preserve the original IDs.
+            </p>}
+            {fileReview && "units" in fileReview && <p role="status" className="field-help">
+              <bdi>{fileReview.filename}</bdi> · {sourceLabel(fileReview)}. Convert it here or use Archives to add it to the workspace.
+            </p>}
+            <PreservationDownload key={fileReview?.digest ?? sourcePackage?.name} file={sourcePackage} error={preservationError} />
             <SourcePreservationRecovery />
-            {review && !review.blocked && review.records.length > 0 && <div className="edit-actions">
-              <button type="button" id="continue-review" disabled={busy} onClick={() => {
+            {convertible && <div className="edit-actions">
+              <ConvertButton inReview review={convertible} disabled={busy} />
+              {review && !review.blocked && <button type="button" id="continue-review" disabled={busy} onClick={() => {
                 pendingFocus.current = "import-title";
                 setDeciding(true);
-              }}>Continue</button>
+              }}>Continue</button>}
             </div>}
           </div>
           {review && !review.blocked && review.records.length > 0 && <div hidden={!deciding}>
@@ -1155,8 +1233,9 @@ export function ContinuityLab() {
                 setDeciding(false);
               }} />
           </div>}
+          </div>
         </dialog>
-      )}
+      )}</DialogPresence>
 
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true" id="workspace-feedback">{announcement}</div>
       {notice && <div className="notice-bar"><span><span aria-hidden="true">{notice}</span>
@@ -1165,7 +1244,7 @@ export function ContinuityLab() {
       </span><button type="button" className="icon-button" aria-label="Dismiss message" onClick={() => setNotice("")}>×</button></div>}
       {!busy && activeLocalStale && <div className="workspace-stale" role="alert"><strong>Saved version changed</strong><span>Another tab changed or removed the named saved workspace. Saving and outward outputs are blocked; open Reports to reload the saved version or deliberately duplicate this session. The current session remains available for a conflict-recovery backup.</span></div>}
 
-      <main id="main" className="main-area" tabIndex={-1} aria-label={views.find(item => item.id === view)?.label} {...(starting && !importOpen ? fileDrag : {})} onDrop={starting && !importOpen ? acceptDrop : undefined}>
+      <main id="main" className="main-area" tabIndex={-1} inert={trail.turning} data-turning={trail.turning || undefined} aria-label={views.find(item => item.id === view)?.label} {...(starting && !importOpen ? fileDrag : {})} onDrop={starting && !importOpen ? acceptDrop : undefined}>
         {listingReady && emptyCopy && !hasDraftChanges && !starting && view !== "reports" && !notice &&
           (canResume || ["services", "records", "incidents"].includes(view)) &&
           <div className="notice-bar resume-copy">
@@ -1176,12 +1255,12 @@ export function ContinuityLab() {
         {view === "overview" && (
           <Overview key={sessionEpoch} paused={flowPaused} onPause={setFlowPaused} workspace={workspace} findings={findings} state={overview} origin={overviewOrigin}
             onState={(next) => { setOverviewOrigin(""); setOverview(next); }} navigate={navigate} onOpenFinding={openFinding}
-            canStart={starting} onServices={() => visit("services")}
+            canStart={starting} onDiscovery={() => setDiscoveryOpen(true)} onServices={() => visit("services", true)}
             onSample={() => resetWorkspace(true)} onImport={() => fileRef.current?.click()}
-            onResume={canResume ? showSaved : undefined} />
+            onResume={canResume ? showSaved : undefined} onEarlier={() => changeView("reports", "workspace-backup-heading")} />
         )}
         {view === "records" && (
-          <RecordsView key={findingVisit} backToQueue={backToQueue}
+          <RecordsView onDiscovery={() => setDiscoveryOpen(true)} key={findingVisit} backToQueue={backToQueue}
             incidentActions={selectedRecord && <RelatedIncidents recordId={selectedRecord.id} incidents={workspace.incidents} navigate={navigate} />}
             records={visibleRecords} reasons={catalogReasons}
             allCount={records.length}
@@ -1337,6 +1416,8 @@ export function ContinuityLab() {
         )}
       </main>
     </WorkspaceWindow>
+    </WorkingFileContext.Provider>
+    </ConverterContext.Provider>
     </DraftGuardContext.Provider>
     </ArtifactFreshnessContext.Provider>
   );
@@ -1381,7 +1462,7 @@ function SaveSheet({ savedName, sample, issue, unfinished, busy, dirty, message,
       }}>Return to edit</button>
     </>}
     {!unfinished && (!savedName ? <p className="sheet-lead">Closing this tab loses this copy.{!issue && <> After saving, return through <strong>Saved workspaces</strong> in this browser profile.</>}</p>
-      : dirty ? <p className="sheet-lead">Closing this tab loses your latest changes. Saving updates the browser copy and clears its previous verification.{!sample && " Check it again before export."}</p>
+      : dirty ? <p className="sheet-lead">Closing this tab loses your latest changes. Saving updates the browser copy and clears its previous verification.{!sample && " Check it again for a verified export."}</p>
       : !issue && <p className="sheet-lead">Reopen this copy from <strong>Saved workspaces</strong> in the same browser profile. Other devices won’t see it.</p>)}
     {canSave && <form onSubmit={async event => {
       event.preventDefault();
@@ -1412,7 +1493,7 @@ function SaveSheet({ savedName, sample, issue, unfinished, busy, dirty, message,
         if (event.currentTarget.open) event.currentTarget.scrollIntoView({ block: "nearest" });
       }}>
         <summary>{sample ? "Sample data and backups" : "About backups"}</summary>
-        {sample && <p>With sample data you can prepare staff reports and backups. Public notices and other exports stay off.</p>}
+        {sample && <p>Working files from sample data have “sample” in their names. Use them for practice only. Verified exports stay off.</p>}
         <p>For a separate copy, choose Workspace backup in Reports. Backup files are unencrypted. Keep them in a secure place.</p>
       </details>
       <button type="button" className="chain-action" disabled={busy || Boolean(name)} onClick={onManage}>Manage workspaces in Reports</button>
@@ -1420,13 +1501,24 @@ function SaveSheet({ savedName, sample, issue, unfinished, busy, dirty, message,
   </ReadingSheet>;
 }
 
-function Overview({ workspace, findings, navigate, onOpenFinding, state, origin, onState, canStart, onSample, onImport, onServices, onResume, paused, onPause }: {
+function Overview({ workspace, findings, navigate, onOpenFinding, state, origin, onState, canStart, onDiscovery, onSample, onImport, onServices, onResume, onEarlier, paused, onPause }: {
   paused: boolean; onPause: (value: boolean) => void;
-  canStart: boolean; onServices: () => void; onSample: () => void; onImport: () => void; onResume?: () => void;
+  canStart: boolean; onDiscovery: () => void; onServices: () => void; onSample: () => void; onImport: () => void; onResume?: () => void; onEarlier: () => void;
   workspace: Workspace; findings: Finding[]; navigate: TriageNavigation;
   onOpenFinding: (finding: Finding) => void; origin: string; state: OverviewState; onState: (next: OverviewState) => void;
 }) {
   const { stage, page } = state;
+  const [hasEarlierSlots, setHasEarlierSlots] = useState(false);
+  useEffect(() => {
+    if (!canStart) return;
+    let active = true;
+    const check = () => listLegacySlots().then(keys => {
+      if (active) setHasEarlierSlots(keys.length > 0);
+    }).catch(() => { if (active) setHasEarlierSlots(false); });
+    void check();
+    const unsubscribe = subscribeLocalWorkspaceChanges(check);
+    return () => { active = false; unsubscribe(); };
+  }, [canStart]);
   const revealStage = useRef(false);
   useLayoutEffect(() => {
     if (!revealStage.current) return;
@@ -1464,37 +1556,57 @@ function Overview({ workspace, findings, navigate, onOpenFinding, state, origin,
     ["finding", "Findings", issues.length],
     ["incident", "Incidents", incidents.length],
   ] as const;
+  useReadingChange(`${stage}:${kind}`, ".queue-list, .queue-empty");
+  const { panel, rememberPosition } = useQueuePosition(state);
+  function updateQueue(next: OverviewState) {
+    if (!state.expanded) rememberPosition();
+    onState(next);
+  }
+  function selectStage(next: Stage | null, touch?: boolean) {
+    revealStage.current = Boolean(next && touch);
+    const keepKind = next && (kind === "finding" ? data[next].findings.length : kind === "incident" && data[next].incidents.length);
+    updateQueue({ ...state, stage: next, kind: keepKind ? kind : "all", page: 0 });
+    if (matchMedia("(min-width: 921px)").matches) document.getElementById("main")?.scrollTo({ top: 0, behavior: "instant" });
+  }
   const chain = (
-    <SystemChain revision={revision} paused={paused} onPause={onPause} data={data} selected={stage} welcome={canStart}
-      onSelect={(next, touch) => {
-        revealStage.current = Boolean(next && touch);
-        const keepKind = next && (kind === "finding" ? data[next].findings.length : kind === "incident" && data[next].incidents.length);
-        onState({ stage: next, kind: keepKind ? kind : "all", page: 0 });
-        if (matchMedia("(min-width: 921px)").matches) document.getElementById("main")?.scrollTo({ top: 0, behavior: "instant" });
-      }}
-      onChange={(item) => navigate.revision(item.id)} />
+    <details className={canStart ? "chain-disclosure first-route" : "chain-disclosure"} open={state.expanded}
+      onToggle={event => {
+        const expanded = event.currentTarget.open;
+        // The browser can coalesce a quick open and close into one event.
+        // Keep focus in view even if the sticky summary has just unstuck.
+        const main = document.getElementById("main");
+        if (!expanded && main && event.currentTarget.getBoundingClientRect().top < main.getBoundingClientRect().top) {
+          main.scrollTop = 0;
+        }
+        if (state.expanded !== expanded) onState({ ...state, expanded });
+      }}>
+      <summary>System chain</summary>
+      <SystemChain revision={revision} counts={{ findings: findings.length, errors: findings.filter(f => f.severity === "error").length, incidents: open.length }} paused={paused} onPause={onPause} data={data} selected={stage} welcome={canStart}
+        onSelect={selectStage} onChange={item => navigate.revision(item.id)} />
+    </details>
   );
   if (canStart) return (
     <section className="first-use" aria-labelledby="overview-title">
       <div className="first-reading">
         <h1 id="overview-title">{onResume ? "Open a workspace" : "Review library records"}</h1>
         <p className="first-intro">{onResume ? "Pick up where you left off in this browser." : "Trace access problems and prepare a staff handoff, even when the catalog is down."}</p>
-        {onResume && <div className="first-actions"><button type="button" onClick={onResume}>Saved workspaces</button></div>}
+        {(onResume || hasEarlierSlots) && <div className="first-actions">
+          {onResume && <button type="button" onClick={onResume}>Saved workspaces</button>}
+          {hasEarlierSlots && <button type="button" className="chain-action" onClick={onEarlier}>Review earlier slots</button>}
+        </div>}
         <div className="first-actions">
           <button type="button" className={onResume ? "chain-action" : undefined} onClick={onImport}>Import a file</button>
+          <ConvertButton />
           <button type="button" className="chain-action" onClick={onSample}>Explore sample data</button>
         </div>
         {!onResume && <p className="first-hint">Or drop a file here. Save in this browser to return.</p>}
         <p className="first-tasks">For subscriptions or preservation, <span>open <button className="chain-action" type="button" onClick={onServices}>Services</button>.</span></p>
-        <details className="first-route">
-          <summary>System chain</summary>
-          {chain}
-        </details>
+        {chain}
       </div>
     </section>
   );
   return (
-    <section className="overview">
+    <section className="overview" ref={panel}>
       <a className="skip-link" href="#attention-title" onClick={event => {
         event.preventDefault();
         focusDestination("attention-title");
@@ -1502,11 +1614,19 @@ function Overview({ workspace, findings, navigate, onOpenFinding, state, origin,
       {chain}
       <section className="overview-grid" id="chain-results" aria-labelledby="attention-title">
         <div className="queue-tools">
-          <h1 id="attention-title" tabIndex={-1}><span id="overview-title">{stage ? STAGE_NAME[stage] : "Open issues"}</span></h1>
+          <div className="queue-title">
+            <h1 id="attention-title" tabIndex={-1}><span id="overview-title">{stage ? STAGE_NAME[stage] : "Open issues"}</span></h1>
+            {!stage && revision.records.length > 0 && <button type="button" className="chain-action discovery-link" aria-haspopup="dialog"
+              onClick={event => { event.currentTarget.focus(); onDiscovery(); }}>Public discovery</button>}
+            {stage && !state.expanded && <button className="chain-action" type="button" onClick={() => {
+              selectStage(null);
+              focusDestination("attention-title");
+            }}>Clear filter</button>}
+          </div>
           <div role="group" aria-label="Filter issues" className="queue-switch" data-kind={kind}>
             {scopes.map(([value, name, total]) =>
               <button className="chain-action" type="button" key={value} data-scope={value} aria-pressed={kind === value}
-                onClick={() => onState({ ...state, kind: value, page: 0 })}>
+                onClick={() => updateQueue({ ...state, kind: value, page: 0 })}>
                 {name}<span> {total}</span>{value === "incident" && <span className="sr-only"> open</span>}
               </button>)}
           </div>
@@ -1531,20 +1651,23 @@ function Overview({ workspace, findings, navigate, onOpenFinding, state, origin,
                 <span className="row-subject">{stage ? (row.type === "incident" ? row.item.nextAction : row.item.detail) :
                   recordTitle ? <cite>{recordTitle}</cite> : subject}</span>
                 {stage && subject !== reference && <span className="sr-only">{subject}</span>}
+                <span className="issue-context">{row.type === "finding" ? <code>{row.item.code}</code> : <>
+                  {recordTitle || stage ? row.item.service + " · " : ""}{row.item.state} · Opened <time dateTime={row.item.openedAt}>{formatTime(row.item.openedAt)}</time>
+                </>}</span>
               </span>
               <span className="row-meta">
                 <span className="sr-only">{row.type === "incident" ? `Incident, ${row.item.severity} priority. ` : "Finding. "}
                   {row.stage ? STAGE_NAME[row.stage] : "Unassigned"}. </span>
-                <span className={stage || kind === "blocking" ? "sr-only" : "row-state"}>{status}</span>
+                {row.type === "finding" && <span className={stage || kind === "blocking" ? "sr-only" : "row-state"}>{status}</span>}
                 {(stage || reference !== subject) && <span className="row-id">{reference}</span>}
               </span>
             </button>;
           })}
-          <ListPager pagination={results} onPage={(next) => onState({ ...state, page: next })} />
+          <ListPager pagination={results} onPage={(next) => updateQueue({ ...state, page: next })} />
         </div> : <div className="queue-empty">
           <p>{kind === "blocking" ? "No blocking issues" : kind === "incident" ? "No open incidents" : kind === "finding" ? "No findings" : "No open issues"}{stage ? " at this stage." : "."}</p>
           {kind !== "all" && (issues.length + incidents.length > 0) &&
-            <button type="button" className="chain-action" onClick={() => onState({ ...state, kind: "all", page: 0 })}>Show all issues</button>}
+            <button type="button" className="chain-action" onClick={() => updateQueue({ ...state, kind: "all", page: 0 })}>Show all issues</button>}
         </div>}
       </section>
     </section>
@@ -1572,6 +1695,8 @@ function ServicesView({ entryReader, area, setArea, selectedId, setSelectedId, r
     : requestedPagination.page;
   const pagination = paginate(visible, effectivePage);
   const selectedDefinition = selected ? serviceDefinition(selected.kind) : null;
+  useReadingChange(selected?.id ?? "", ".service-stage");
+  useReadingChange(area, ".service-record-list");
   const [savedFocus, setSavedFocus] = useState<{ id: string; property: string | null } | null>(null);
   useImperativeHandle(entryReader, () => id => {
     // An empty ID reveals the current register. Its selected record stays
@@ -1707,12 +1832,18 @@ function ServicesView({ entryReader, area, setArea, selectedId, setSelectedId, r
             <details>
               <summary>Export</summary>
               <div className="service-export-actions">
-                <span>All registers</span>
+                <span>All registers · Working copies</span>
+                <WorkingAction request={{ kind: "services", format: "service-json" }}>Download JSON</WorkingAction>
+                <WorkingAction request={{ kind: "services", format: "service-csv" }}>Download CSV</WorkingAction>
+              </div>
+              <details className="verified-actions"><summary>Verified exports</summary>
+              <div className="service-export-actions">
                 <button type="button" className="secondary-button" disabled={outputGate.blocked} aria-describedby={outputGate.blocked || outputError ? "service-output-blocked" : undefined} onClick={() => { void deliverServiceRegister("service-json"); }}>Export JSON</button>
                 <button type="button" className="secondary-button" disabled={outputGate.blocked} aria-describedby={outputGate.blocked || outputError ? "service-output-blocked" : undefined} onClick={() => { void deliverServiceRegister("service-csv"); }}>Export CSV</button>
               </div>
               {outputError ? <p id="service-output-blocked" className="field-error" role="alert">{outputError}</p>
                 : outputGate.blocked && <p id="service-output-blocked">{outputGate.reason}</p>}
+              </details>
             </details>
           </div>
         </aside>
@@ -1943,6 +2074,7 @@ function ArchivesView({ entryReader, recordId, setRecordId, selectedId, setSelec
   const [panel, setPanel] = useState<"schema" | "record" | "new-schema" | "new-record" | "import">(record ? "record" : "schema");
   const [reading, setReading] = useState(Boolean(record || selectedId));
   const current = !selected && panel !== "import" ? "new-schema" : panel;
+  useReadingChange(`${current}:${selected?.id}:${record?.id}`, ".schema-stage");
   useImperativeHandle(entryReader, () => (id, schema) => {
     if (archiveImportBusy) return false;
     const nextPanel = id ? "record" : "schema";
@@ -1994,6 +2126,7 @@ function ArchivesView({ entryReader, recordId, setRecordId, selectedId, setSelec
             }
           }}>
             <div className="section-heading"><h2>Schemas</h2><button type="button" className="secondary-button" disabled={locked || current === "new-schema"} onClick={() => { if (confirmDiscard()) openPanel("new-schema"); }}>New schema</button></div>
+            <small className="archive-totals">{schemas.length} {schemas.length === 1 ? "schema" : "schemas"} · {units.length} archival {units.length === 1 ? "record" : "records"}</small>
             <div className="schema-list">
               {schemas.map((schema) => {
                 const isSelected = selected.id === schema.id && current === "schema";
@@ -2099,6 +2232,7 @@ function ArchivesView({ entryReader, recordId, setRecordId, selectedId, setSelec
             </label>
             {importError && <p id="archive-import-error" className="field-error" role="alert">{importError}</p>}
             {archiveImportBusy && <p role="status">Reviewing and preserving source…</p>}
+            <ConvertButton review={archiveReview && !archiveReview.blocked ? archiveReview : undefined} disabled={locked} />
             <PreservationDownload key={archiveReview?.digest ?? archiveSourcePackage?.name} file={archiveSourcePackage} error={archivePreservationError} />
             {archiveReview && <div className={archiveReview.blocked ? "archive-review blocked" : "archive-review ready"} role={archiveReview.blocked ? "alert" : "status"} aria-atomic="true"><strong>{archiveReview.format}</strong><span>{archiveReview.summary}</span>{!archiveReview.blocked && archiveReview.schema && <EvidenceDispositionForm source="archive" busy={busy} onSubmit={async (disposition, dispositionId) => { if (disposition.decision === "admit-unverified" && !confirmDiscard(undefined, false, dispositionId)) return; if (await onApplyImport(archiveReview, disposition)) { if (disposition.decision === "admit-unverified") selectSchema(archiveReview.schema!.id); setArchiveReview(null); } }} />}</div>}
           </div>
@@ -2133,6 +2267,7 @@ function ArchivesView({ entryReader, recordId, setRecordId, selectedId, setSelec
 
 function SchemaEditor({ schema, units, busy, outputGate, onSave, onRemove, onFirstRecord }: { onFirstRecord: () => void; schema: ArchiveSchema; units: ArchiveUnit[]; busy: boolean; outputGate: OutputGate; onSave: (schema: ArchiveSchema) => Promise<boolean>; onRemove: (id: string) => Promise<boolean> }) {
   const [draft, setDraft] = useState(structuredClone(schema));
+  const [customNotes, setCustomNotes] = useState(false);
   const [exchange, setExchange] = useState<ArchiveExchangeFormat>("ead4");
   const [exportError, setExportError] = useState("");
   const verifyFreshness = useArtifactFreshness();
@@ -2185,7 +2320,12 @@ function SchemaEditor({ schema, units, busy, outputGate, onSave, onRemove, onFir
         <small>{schema.id}</small>
         <div className="archive-export-group">
           <div className="archive-export">
-            <label><span>Format</span><select value={exchange} onChange={(event) => { setExchange(event.target.value as ArchiveExchangeFormat); setExportError(""); }}>{ARCHIVE_EXCHANGE_FORMATS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+            <label><span>Format</span><select value={exchange} onChange={(event) => { setExchange(event.target.value as ArchiveExchangeFormat); setCustomNotes(false); setExportError(""); }}>{ARCHIVE_EXCHANGE_FORMATS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+            <WorkingAction key={schema.id + exchange + customNotes} request={{ kind: "archive", format: exchange, id: schema.id, customNotes }}>Download working copy</WorkingAction>
+          </div>
+          {exchange.startsWith("ead") && hasCustomEadValues(units) && <CustomNoteChoice value={customNotes} onChange={setCustomNotes} />}
+          <p className="copy-note">{customNotes ? "Applies to this working copy only. Keep the schema package for typed values." : archiveFormatNote(exchange)}</p>
+          <details className="verified-actions"><summary>Verified export</summary>
             <button
               className="secondary-button"
               type="button"
@@ -2208,9 +2348,9 @@ function SchemaEditor({ schema, units, busy, outputGate, onSave, onRemove, onFir
                 }
               }}
             >Export</button>
-          </div>
-          {outputGate.blocked && <p id={`${exportErrorId}-blocked`} className="field-error">{outputGate.reason}</p>}
-          {exportError && <p id={exportErrorId} className="field-error" role="alert">{exportError}</p>}
+            {outputGate.blocked && <p id={`${exportErrorId}-blocked`} className="field-error">{outputGate.reason}</p>}
+            {exportError && <p id={exportErrorId} className="field-error" role="alert">{exportError}</p>}
+          </details>
         </div>
       </details>
       <form className="schema-definition" data-commit inert={busy} onInvalidCapture={revealInvalidField} onSubmit={(event) => {
@@ -2229,7 +2369,7 @@ function SchemaEditor({ schema, units, busy, outputGate, onSave, onRemove, onFir
         <div className="schema-fields" ref={fieldList}>
           {draft.fields.map((item, index) => (
             <details key={fieldKeys[index]} className="schema-field">
-              <summary><span>{item.label || item.id}</span><small>{item.kind}{item.repeatable ? " · many" : ""}{item.required ? " · required" : ""}</small></summary>
+              <summary><span>{item.label || item.id}</span><small>{item.label && item.id !== item.label && <><code>{item.id}</code> · </>}{item.kind}{item.repeatable ? " · many" : ""}{item.required ? " · required" : ""}</small></summary>
               <div className="schema-field-body">
                 <div className="property-group">
                   <label className="property-row"><span>Machine key</span><InlineInput readOnly={hasRecords} value={item.id} onValue={next => setField(index, { id: next })} maxLength={128} required /></label>
@@ -2547,7 +2687,7 @@ function ReaderControls({ name }: { name: "Records" | "Incidents" }) {
   </>;
 }
 
-function RecordsView({ backToQueue, busy, incidentActions, reasons,
+function RecordsView({ onDiscovery, backToQueue, busy, incidentActions, reasons,
   records,
   allCount,
   findings,
@@ -2565,6 +2705,7 @@ function RecordsView({ backToQueue, busy, incidentActions, reasons,
   onUpdate,
   onCreateIncident,
 }: {
+  onDiscovery: () => void;
   backToQueue: React.ReactNode;
   incidentActions: React.ReactNode;
   reasons: ReturnType<typeof explanations>;
@@ -2602,6 +2743,8 @@ function RecordsView({ backToQueue, busy, incidentActions, reasons,
     }
     return repeated;
   }, [records]);
+  useReadingChange(selected?.id ?? "", ".records-view .inspector");
+  useReadingChange(format, ".records-view .record-list");
   const selectedFindings = findings.filter((finding) => selected && affectedIds(finding).includes(selected.id));
   return (
     <section aria-labelledby="records-title" className="case-view records-view">
@@ -2627,7 +2770,7 @@ function RecordsView({ backToQueue, busy, incidentActions, reasons,
                   enterInspector(event, "record-detail-title");
                 }} aria-pressed={record.id === selectedId}>
                   <span><strong><MatchText value={record.title || "Untitled record"} query={query} /></strong><small><MatchText value={record.id} query={query} /> · <ResultContext
-                    text={((repeatedTitles.has(record.title) || record.suppressed || (query.trim() && record.location)) && catalogContext(record)) || record.creators.join(", ") || "No creator"}
+                    text={[record.creators.join(", ") || "No creator", (repeatedTitles.has(record.title) || record.suppressed || query.trim()) && catalogContext(record)].filter(Boolean).join(" · ")}
                     reason={reasons.get(record.id)} query={query} extra={record.format} /></small></span>
                   <span><small>{record.format}</small>{recordFindings.length > 0 && <b className="finding-count">
                     {recordFindings.length}<span className="sr-only">{recordFindings.length === 1 ? " finding" : " findings"}</span>
@@ -2637,7 +2780,11 @@ function RecordsView({ backToQueue, busy, incidentActions, reasons,
             })}
             <ListPager pagination={pagination} onPage={(nextPage) => { if (!confirmDiscard()) return; const next = paginate(records, nextPage); setPage(next.page); if (next.items[0]) onSelect(next.items[0].id); }} />
           </div>
-          <span className="count-label" role="status">{records.length} of {allCount}</span>
+          <div className="count-label catalog-count">
+            <span role="status">{records.length} of {allCount}</span>
+            <button type="button" className="chain-action discovery-link" id="discovery-command" aria-haspopup="dialog"
+              onClick={event => { event.currentTarget.focus(); onDiscovery(); }}>Public discovery</button>
+          </div>
         </div>
         <ReaderControls name="Records" />
         {selected ? <RecordInspector incidentActions={incidentActions} busy={busy} selectedFinding={selectedFinding} onRelated={onRelated} key={selected.id} record={selected} findings={selectedFindings} outputGate={outputGate} onCreateIncident={onCreateIncident} onUpdate={onUpdate} /> : <aside className="inspector"><Empty label="Select a record." /></aside>}
@@ -2658,6 +2805,7 @@ function InspectorSections({ label, editLabel, command, editor, sections, record
   const [field, openField] = useState<string | null>(null);
   const editing = field !== null;
   const current = sections.find(section => (section.id ?? section.name) === active) ?? sections[0];
+  useReadingChange(current.id ?? current.name, ".inspector-content");
   const edit = useRef<HTMLButtonElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const restore = useRef<string | null>(null);
@@ -2721,7 +2869,11 @@ function RecordInspector({ incidentActions, busy, record, findings, outputGate, 
   const [outputError, setOutputError] = useState("");
   const verifyFreshness = useArtifactFreshness();
   const { confirmDiscard } = useContext(DraftGuardContext);
-  const formatted = outputGate.blocked ? "" : formatRecords([record], exchangeFormat);
+  const [layout, setLayout] = useState<CatalogLayout>("current");
+  const formatted = useMemo(() => {
+    try { return { text: formatRecords([record], exchangeFormat, layout) }; }
+    catch (cause) { return { error: cause instanceof Error ? cause.message : "Choose a different format." }; }
+  }, [record, exchangeFormat, layout]);
   const primary = findings.find(finding => finding.id === selectedFinding);
   const other = findings.filter(finding => finding !== primary);
   function showFinding(finding: Finding, openField: (selector: string) => void) {
@@ -2731,6 +2883,7 @@ function RecordInspector({ incidentActions, busy, record, findings, outputGate, 
         <div>
           <div className="finding-label">
             <strong>{finding.label}</strong>
+            <code className="finding-code">{finding.code}</code>
             <span id={`severity-${finding.id}`} data-level={finding.severity}>{finding.severity}</span>
           </div>
           {finding.code === "SUPPRESSION_LEAK" ? <>
@@ -2752,8 +2905,8 @@ function RecordInspector({ incidentActions, busy, record, findings, outputGate, 
       await verifyFreshness("authoritative", async (lease) => {
         const artifactRecord = activeRevision(lease.artifactWorkspace).records.find((item) => item.id === record.id);
         if (!artifactRecord) throw new Error("The selected catalog record is not present in the verified saved generation.");
-        const text = formatRecords([artifactRecord], exchangeFormat);
-        return makeTextArtifact(exchangeFilename(artifactRecord.id, exchangeFormat), text, exchangeMime(exchangeFormat));
+        const text = formatRecords([artifactRecord], exchangeFormat, layout);
+        return makeTextArtifact(exchangeFilename(artifactRecord.id, exchangeFormat, layout), text, exchangeMime(exchangeFormat));
       });
     } catch (error) {
       setOutputError(error instanceof Error ? error.message : "The catalog record could not be exported safely.");
@@ -2761,7 +2914,7 @@ function RecordInspector({ incidentActions, busy, record, findings, outputGate, 
   }
   return (
     <aside className="inspector" aria-label={`Record ${record.id}, ${record.title || "Untitled record"}`}>
-      <div className="case-kicker" id="record-context"><span>{record.id}{catalogContext(record) && ` · ${catalogContext(record)}`}</span><span>{record.format}</span></div>
+      <div className="case-kicker" id="record-context"><span>{record.id}{catalogContext(record) && ` · ${catalogContext(record)}`}</span><span>{record.format}{!findings.length && " · No findings"}</span></div>
       <InspectorSections command={incidentActions} label="Record sections" recordTitle={record.title || "Untitled record"} editLabel="Edit record"
         editor={close => <RecordCorrection record={record} busy={busy} onUpdate={onUpdate} onClose={close} />}
         sections={[
@@ -2777,8 +2930,25 @@ function RecordInspector({ incidentActions, busy, record, findings, outputGate, 
           </section> }] : [],
           { name: "Comparison", content: <RecordComparison record={record} /> },
           { name: "Export", content: <>
-              <div className="record-tools"><label><span>Output format</span><select value={exchangeFormat} onChange={(event) => { setExchangeFormat(event.target.value as ExchangeFormat); setOutputError(""); }}>{EXCHANGE_FORMATS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label><button className="secondary-button" type="button" disabled={outputGate.blocked} aria-describedby={outputGate.blocked || outputError ? "record-output-blocked" : undefined} aria-label={`Download record ${record.id} as ${EXCHANGE_FORMATS.find((item) => item.value === exchangeFormat)?.label ?? exchangeFormat}`} onClick={() => { void deliverRecord(); }}>Download</button></div>
-              {(outputGate.blocked || outputError) ? <p id="record-output-blocked" className="field-error" role={outputError ? "alert" : undefined}>{outputError || outputGate.reason}</p> : <details className="format-preview"><summary>Formatted record</summary><pre tabIndex={0} role="region" aria-label={`${exchangeFormat} formatted record`}>{formatted}</pre></details>}
+              <div className="record-tools">
+                <label><span>Output format</span>
+                  <select value={exchangeFormat} onChange={event => { setExchangeFormat(event.target.value as ExchangeFormat); setLayout("current"); setOutputError(""); }}>
+                    {EXCHANGE_FORMATS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+                  </select>
+                </label>
+                <WorkingAction key={record.id + exchangeFormat + layout} disabled={Boolean(formatted.error)}
+                  request={{ kind: "record", record, format: exchangeFormat, preview: formatted.text, layout }}>Download working copy</WorkingAction>
+              </div>
+              {exchangeFormat === "laclab-json" && <LegacyJsonChoice value={layout} onChange={setLayout} />}
+              <p className="copy-note">{catalogFormatNote([record], exchangeFormat, layout)}</p>
+              {formatted.error ? <p className="field-error" role="alert">{formatted.error}</p> :
+                <details className="format-preview"><summary>Formatted record</summary>
+                  <pre tabIndex={0} role="region" aria-label={`${exchangeFormat} formatted record`}>{formatted.text}</pre>
+                </details>}
+              <details className="verified-actions"><summary>Verified export</summary>
+                <button className="secondary-button" type="button" disabled={outputGate.blocked} aria-describedby={outputGate.blocked || outputError ? "record-output-blocked" : undefined} aria-label={`Download record ${record.id} as ${EXCHANGE_FORMATS.find((item) => item.value === exchangeFormat)?.label ?? exchangeFormat}`} onClick={() => { void deliverRecord(); }}>Download</button>
+                {(outputGate.blocked || outputError) && <p id="record-output-blocked" className="field-error" role={outputError ? "alert" : undefined}>{outputError || outputGate.reason}</p>}
+              </details>
           </> },
         ]} />
     </aside>
@@ -2916,6 +3086,8 @@ function IncidentsView({ backToQueue, titles, incidents, reasons, allCount, reco
     ? pageContaining(incidents, (incident) => incident.id === selected.id)
     : requestedPagination.page;
   const pagination = paginate(incidents, effectivePage);
+  useReadingChange(selected?.id ?? "", ".incident-view .inspector");
+  useReadingChange(stage, ".incident-view .record-list");
   return (
     <section aria-labelledby="incidents-title" className="case-view incident-view">
       <h1 className="sr-only" id="incidents-title">Incidents</h1>
@@ -2937,7 +3109,7 @@ function IncidentsView({ backToQueue, titles, incidents, reasons, allCount, reco
               enterInspector(event, "incident-detail-title");
             }} aria-pressed={selected?.id === incident.id}><span><strong><MatchText value={incident.title} query={query} /></strong>
               <small><MatchText value={incident.id} query={query} /> · <bdi><ResultContext
-                text={(incident.recordId && titles.get(incident.recordId)) || incident.service}
+                text={[incident.service, incident.recordId && titles.get(incident.recordId)].filter(Boolean).join(" · ")}
                 reason={reasons.get(incident.id)} query={query} extra={incident.state} /></bdi></small></span><span className={`state-label ${incident.state}`}>{incident.state}</span></button>)}
             <ListPager pagination={pagination} onPage={(nextPage) => { if (!confirmDiscard()) return; const next = paginate(incidents, nextPage); setPage(next.page); if (next.items[0]) onSelect(next.items[0].id); }} />
           </div>
@@ -2970,6 +3142,7 @@ function IncidentsView({ backToQueue, titles, incidents, reasons, allCount, reco
                 { id: "notes", name: `Notes (${selected.notes.length})`, content: (openField, editing) => <>
                   {!editing && <button type="button" className="chain-action" data-edit-field="#handoff-note" onClick={() => openField("#handoff-note")}>Add note</button>}
                   {selected.notes.length > 0 && <ul className="compact-list">{selected.notes.map((item, index) => <li key={index}>{item}</li>)}</ul>}
+                  <WorkingAction request={{ kind: "document", document: "vendor-escalation", incident: selected.id }}>Download escalation note</WorkingAction>
                 </> },
               ]} />
           </aside>
@@ -3017,7 +3190,14 @@ function RecordComparison({ record }: { record: CatalogRecord }) {
     { code: "relations", name: "Relations", value: metadata?.relations.join("; ") || "", definition: "Repeatable references to related resources." },
     { code: "notes", name: "Notes", value: metadata?.notes.join("; ") || "", definition: "Repeatable descriptive or processing notes." },
   ].filter((item) => item.value !== "") as RecordElement[];
-  return <RecordBlocks input={input} output={output} inputMeta={`${record.source.format} · ${record.source.label}`} outputMeta="Normalized discovery record" />;
+  return <>
+    {Object.keys(record.source.trace).length > 0 && <details className="normalization-trace">
+      <summary>Normalization trace</summary>
+      <dl>{Object.entries(record.source.trace).map(([field, value]) =>
+        <div key={field}><dt>{field}</dt><dd>{value}</dd></div>)}</dl>
+    </details>}
+    <RecordBlocks input={input} output={output} inputMeta={`${record.source.format} · ${record.source.label}`} outputMeta="Normalized discovery record" />
+  </>;
 }
 
 function RecordBlocks({ input, output, inputMeta, outputMeta }: { input: RecordElement[]; output: RecordElement[]; inputMeta: string; outputMeta: string }) {
@@ -3116,6 +3296,7 @@ function ChangesView({ workspace, config, busy, navigate, initialIncident, onExi
   onLink: LinkHandler; onUnlink: (link: ChangeLink) => Promise<boolean>;
 }) {
   const [editing, setEditing] = useState("");
+  useReadingChange(editing, ".change-inspector");
   const returnFocus = useRef("");
   useLayoutEffect(() => {
     if (busy || !returnFocus.current) return;
@@ -3247,6 +3428,7 @@ function ReportsView({ workspace, navigate, auditState, outputGate, busy, localW
   const [documentKind, setDocumentKind] = useState<DocumentKind>("system-inventory");
   const [exchangeFormat, setExchangeFormat] = useState<ExchangeFormat>("laclab-json");
   const [incidentId, setIncidentId] = useState("");
+  const [packetLayout, setPacketLayout] = useState<CatalogLayout>("current");
   const verifyFreshness = useArtifactFreshness();
   const records = activeRevision(workspace).records;
   const integrityOutputBlocked = auditState !== "valid";
@@ -3272,15 +3454,22 @@ function ReportsView({ workspace, navigate, auditState, outputGate, busy, localW
   const operationalOutputBlocked = outputGate.blocked || (incidentBoundDocument && !selectedIncidentId);
   const catalogOutputBlocked = outputGate.blocked || records.length === 0;
 
-  async function deliverReport(kind: "technical" | "notice", download: boolean) {
+  async function deliverReport(kind: "technical" | "notice", download: boolean, markdown = false) {
     try {
       const technical = kind === "technical";
       if (!technical && publicNoticeBlocked) throw new Error(publicNoticeBlockMessage);
       await verifyFreshness(technical ? "diagnostic" : "authoritative", async (lease) => {
         const generatedAt = new Date().toISOString();
+        const context = { savedCopyStatus: lease.savedCopyStatus, continuityStatus: lease.continuityStatus,
+          continuityReason: lease.continuityReason, externalContinuity: lease.externalContinuity };
+        if (markdown) {
+          const text = technical ? await makeTechnicalReportMarkdown(workspace, auditState, generatedAt, context)
+            : await makePublicNoticeMarkdown(lease.artifactWorkspace, generatedAt);
+          return makeTextArtifact(technical ? TECHNICAL_MARKDOWN_FILENAME : PUBLIC_MARKDOWN_FILENAME, text, MARKDOWN_MIME);
+        }
         const filename = technical ? TECHNICAL_REPORT_FILENAME : PUBLIC_NOTICE_FILENAME;
         const html = technical
-          ? await makeTechnicalReportHtml(workspace, auditState, generatedAt, { savedCopyStatus: lease.savedCopyStatus, continuityStatus: lease.continuityStatus, continuityReason: lease.continuityReason, externalContinuity: lease.externalContinuity })
+          ? await makeTechnicalReportHtml(workspace, auditState, generatedAt, context)
           : await makePublicNoticeHtml(lease.artifactWorkspace, generatedAt);
         return makeHtmlArtifact(filename, html, download);
       });
@@ -3329,8 +3518,16 @@ function ReportsView({ workspace, navigate, auditState, outputGate, busy, localW
                 <button type="button" disabled={busy} aria-describedby="technical-scope" onClick={() => { void deliverReport("technical", false); }}>Open<span className="sr-only"> technical report in a new tab</span></button>
                 <button type="button" className="secondary-button" disabled={busy} aria-describedby="technical-scope" onClick={() => { void deliverReport("technical", true); }}>Download<span className="sr-only"> technical report</span> HTML</button>
               </div>
-              <p id="technical-scope">For staff only. Review catalog issues, service incidents and change history, even when exports are paused.</p>
+              <p id="technical-scope">For staff only. Review catalog issues, service incidents and change history, even when verified exports are paused.</p>
               <ReportLinks incidents={workspace.incidents} revisions={workspace.revisions} links={workspace.changeLinks ?? []} navigate={navigate} />
+            </article>
+            <article className="report-document-row">
+              <h3>Notice draft</h3>
+              <div className="report-document-actions">
+                <WorkingAction request={{ kind: "notice", open: true }}>Open draft</WorkingAction>
+                <WorkingAction request={{ kind: "notice" }}>Download notice draft</WorkingAction>
+              </div>
+              <p>For staff review only. The draft leaves out names, record IDs and case notes.</p>
             </article>
             <article className="report-document-row">
               <h3>Public notice</h3>
@@ -3343,7 +3540,7 @@ function ReportsView({ workspace, navigate, auditState, outputGate, busy, localW
           </div>
           {(publicNoticeBlocked || outputGate.blocked) && <>
             <p className="field-help" id="public-notice-blocked">
-              {outputGate.blocked ? <span id="integrity-output-blocked"><strong>Public notice and exports paused. </strong>{outputGate.reason}</span> : publicNoticeBlockMessage}
+              {outputGate.blocked ? <span id="integrity-output-blocked"><strong>Verified exports paused. </strong>{outputGate.reason}</span> : publicNoticeBlockMessage}
             </p>
             {outputGate.detail && <details className="output-reasons">
               <summary>Export requirements</summary>
@@ -3351,21 +3548,50 @@ function ReportsView({ workspace, navigate, auditState, outputGate, busy, localW
               {unsupportedClosures && !sampleContaminated && <p>{publicNoticeBlockMessage}</p>}
             </details>}
           </>}
+          <details className="markdown-downloads">
+            <summary>Markdown downloads</summary>
+            <div className="edit-actions">
+              <button type="button" className="chain-action" disabled={busy} onClick={() => void deliverReport("technical", true, true)}>Technical report.md</button>
+              <WorkingAction request={{ kind: "notice", markdown: true }}>Notice draft.md</WorkingAction>
+              <button type="button" className="chain-action" disabled={publicNoticeBlocked}
+                aria-describedby={publicNoticeBlocked ? "public-notice-blocked" : undefined}
+                onClick={() => void deliverReport("notice", true, true)}>Public notice.md</button>
+            </div>
+          </details>
           <details className="other-exports">
             <summary>Catalog and operational exports</summary>
+            <p className="copy-note">Working files include applied changes from this tab. They need no verification. Review them before sharing.</p>
             <div className="property-group">
               <div className="document-picker">
                 <label><span>Catalog format</span><select value={exchangeFormat} onChange={(event) => setExchangeFormat(event.target.value as ExchangeFormat)}>{EXCHANGE_FORMATS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+                <WorkingAction key={exchangeFormat} disabled={!records.length} request={{ kind: "catalog", format: exchangeFormat }}>Download working copy</WorkingAction>
+                {records.length > 0 && <p className="copy-note">{catalogFormatNote(records, exchangeFormat)}</p>}
+                <details className="verified-actions"><summary>Verified catalog export</summary>
                 <button type="button" className="secondary-button" disabled={catalogOutputBlocked} aria-describedby={catalogOutputBlocked ? (outputGate.blocked ? "integrity-output-blocked" : "catalog-output-blocked") : undefined} aria-label={`Download catalog as ${EXCHANGE_FORMATS.find((option) => option.value === exchangeFormat)?.label ?? exchangeFormat}`} onClick={() => { void deliverCatalog(); }}>Download</button>
+                </details>
                 {records.length === 0 && <p id="catalog-output-blocked" className="field-error">Add or import at least one record before downloading a catalog.</p>}
               </div>
               <div className="document-picker">
                 <label><span>Operational document</span><select value={documentKind} onChange={(event) => setDocumentKind(event.target.value as DocumentKind)}>{DOCUMENT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
                 {incidentBoundDocument && <label className="workspace-select"><span>Incident for this document</span><select value={selectedIncidentId} onChange={(event) => setIncidentId(event.target.value)}><option value="">Choose an incident…</option>{workspace.incidents.map((incident) => <option key={incident.id} value={incident.id}>{incident.id} · {incident.title} · {incident.state}</option>)}</select></label>}
+                <WorkingAction key={documentKind + selectedIncidentId} disabled={incidentBoundDocument && !selectedIncidentId}
+                  request={{ kind: "document", document: documentKind, incident: incidentBoundDocument ? selectedIncidentId : undefined }}>Download draft</WorkingAction>
+                {incidentBoundDocument && !selectedIncidentId && <button type="button" className="chain-action blank-document" onClick={() => {
+                  try { activateBrowserFile(blankIncidentTemplate(documentKind), "download"); }
+                  catch { onNotice("Could not download the blank template."); }
+                }}>Download blank template</button>}
+                <details className="verified-actions"><summary>Verified document export</summary>
                 <button type="button" className="secondary-button" disabled={operationalOutputBlocked} aria-describedby={operationalOutputBlocked ? "operational-output-blocked" : undefined} aria-label={`Download ${DOCUMENT_OPTIONS.find((option) => option.value === documentKind)?.label ?? documentKind}`} onClick={() => { void deliverOperationalDocument(); }}>Download</button>
+                </details>
                 {operationalOutputBlocked && <p id="operational-output-blocked" className={outputGate.blocked ? "sr-only" : "field-help"}>{outputGate.reason || "Choose the incident to include in this document."}</p>}
               </div>
             </div>
+            <details className="packet-download">
+              <summary>Catalog packet</summary>
+              <p className="copy-note">Includes all catalog records, the workspace name and the active revision ID. Keep your backup for the complete history.</p>
+              <LegacyJsonChoice value={packetLayout} onChange={setPacketLayout} />
+              <WorkingAction key={packetLayout} disabled={!records.length} request={{ kind: "packet", layout: packetLayout }}>Download catalog packet</WorkingAction>
+            </details>
             <details className="format-rules"><summary>Formatting rules</summary><dl>{DATA_FORMAT_RULES.map((item) => <div key={item.type}><dt>{item.type}</dt><dd>{item.rule}</dd></div>)}</dl></details>
           </details>
         </section>
@@ -3379,6 +3605,8 @@ function LocalWorkspaceManager({ workspace, manifests, activeLocal, dirty, busy,
   const [name, setName] = useState("");
   const [selectedId, setSelectedId] = useState(activeLocal?.id ?? manifests[0]?.id ?? "");
   const [nextName, setNextName] = useState("");
+  const [slots, setSlots] = useState<LegacySlot[]>([]);
+  const [slotError, setSlotError] = useState("");
   const [backupReview, setBackupReview] = useState<WorkspaceBackupReview | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
   const [continuityRole, setContinuityRole] = useState("");
@@ -3431,13 +3659,47 @@ function LocalWorkspaceManager({ workspace, manifests, activeLocal, dirty, busy,
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
     if (!file) return;
-    if (event.currentTarget.closest(".workspace-backup")?.querySelector("[data-unsaved]") &&
-        !confirm("Discard your unfinished decision and review another backup?")) return;
+    await prepareBackupReview(event.currentTarget, () => reviewWorkspaceBackup(file));
+  }
+
+  async function refreshSlots() {
+    setSlotError("");
+    try {
+      setSlots(await listLegacySlots());
+    } catch {
+      setSlots([]);
+      setSlotError("Earlier browser slots could not be checked. You can still review a backup file.");
+    }
+  }
+
+  async function removeSlot(slot: LegacySlot, control: HTMLElement) {
+    if (busy || backupBusy) return;
+    const summary = control.closest(".workspace-backup")?.querySelector("summary");
+    setSlotError("");
+    setBackupBusy(true);
+    try {
+      const inspection = await inspectLegacySlotForDeletion(slot);
+      if (!confirm(`Delete earlier slot ${slot} from this browser? This cannot be undone. Your open session and any named copies will stay as they are.`)) return;
+      await deleteLegacySlot(inspection);
+      setSlots(current => current.filter(key => key !== slot));
+      onNotice(`Deleted earlier slot ${slot} from this browser.`);
+      summary?.focus();
+    } catch (error) {
+      setSlotError(error instanceof Error ? error.message : "This slot could not be deleted safely.");
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  async function prepareBackupReview(control: HTMLElement, read: () => Promise<WorkspaceBackupReview>) {
+    if (busy || backupBusy || (control.closest(".workspace-backup")?.querySelector("[data-unsaved]") &&
+        !confirm("Discard your unfinished decision and review another backup?"))) return;
+    setBackupReview(null);
     const sequence = backupReviewSequence.current + 1;
     backupReviewSequence.current = sequence;
     setBackupBusy(true);
     try {
-      const next = await reviewWorkspaceBackup(file);
+      const next = await read();
       if (backupReviewSequence.current === sequence) setBackupReview(next);
     } catch (error) {
       if (backupReviewSequence.current === sequence) onNotice(error instanceof Error ? error.message : "The workspace backup could not be reviewed safely.");
@@ -3501,7 +3763,7 @@ function LocalWorkspaceManager({ workspace, manifests, activeLocal, dirty, busy,
               </div>
             </details>
           </div>
-        ) : null}
+        ) : <small className="empty-saves">{storageQuarantined ? "Check the storage warning for missing copies." : "No local workspaces yet."}</small>}
       </div>
       {activeLocal && (unconfirmed || activeLocal.continuity.status === "continuity-failure" ? (
         <div className="checkpoint-warning">
@@ -3567,8 +3829,11 @@ function LocalWorkspaceManager({ workspace, manifests, activeLocal, dirty, busy,
           )}
         </details>
       ))}
-      <details className="workspace-backup">
-        <summary>Workspace backup</summary>
+      <details className="workspace-backup" onToggle={event => {
+        if (!event.currentTarget.open || event.target !== event.currentTarget) return;
+        void refreshSlots();
+      }}>
+        <summary id="workspace-backup-heading">Workspace backup</summary>
         <p className="field-help"><span id="backup-scope">Keep backups in secure staff storage. Plaintext JSON files are unencrypted. Backups leave out drafts.</span> The current session {activeStale ? "differs from a changed or removed saved copy" : dirty ? "includes unsaved changes" : activeLocal ? "matches the saved version known in this tab" : "is a working copy"}. A saved backup uses the selected saved copy after checking it. Finish edits first. Review a backup before opening it as unverified evidence.</p>
         <ReviewAnnouncements label="Backup review" busy={backupBusy} summary={backupReview?.summary ?? ""} blocked={backupReview?.blocked ?? false} />
         <div className="receipt-actions">
@@ -3576,9 +3841,22 @@ function LocalWorkspaceManager({ workspace, manifests, activeLocal, dirty, busy,
           <button type="button" className="secondary-button" aria-label={selected ? `Download selected saved backup “${selected.name}”` : "Download selected saved backup"} disabled={busy || backupBusy || !selected} aria-describedby="backup-scope" onClick={() => downloadBackup("selected")}>Download selected saved backup</button>
           <label className="backup-file"><span>Review backup</span><input type="file" accept=".json,application/json" disabled={busy || backupBusy} onChange={selectBackup} /></label>
         </div>
+        {slotError && <p role="status" className="field-help">{slotError}</p>}
+        {slots.length > 0 && <div className="legacy-slots">
+          <p className="field-help">Earlier browser slots have no verified snapshot of the last saved state. Review creates an unverified copy and leaves the original in place.</p>
+          <div className="edit-actions">{slots.map(slot => <button type="button" key={slot} className="chain-action" disabled={busy || backupBusy}
+            onClick={event => void prepareBackupReview(event.currentTarget, () => reviewLegacySlot(slot))}>Review slot {slot}</button>)}</div>
+          <details>
+            <summary>Manage earlier slots</summary>
+            <div className="edit-actions">{slots.map(slot => <button type="button" key={slot} className="text-button" disabled={busy || backupBusy}
+              onClick={event => void removeSlot(slot, event.currentTarget)}>Delete slot {slot}</button>)}</div>
+          </details>
+        </div>}
         {backupReview && <div className={backupReview.blocked ? "backup-review blocked" : "backup-review ready"}>
           <strong>{backupReview.filename}</strong>
           <span>{backupReview.summary}</span>
+          {backupReview.workspace?.audit[0]?.action === "Start unverified slot recovery" && <p className="field-help">The original log has too little room to record recovery. This copy starts a linked log. Keep the original slot for its complete history.</p>}
+          {backupReview.envelope?.snapshot.auditCount === MAX_AUDIT_EVENTS && <p className="field-help">The audit log is full. Opening starts a successor with a new log linked to the original. Keep this file for its full history.</p>}
           {!backupReview.blocked && <EvidenceDispositionForm source="backup" busy={busy || backupBusy} onSubmit={openReviewedBackup} />}
         </div>}
       </details>
@@ -3586,6 +3864,8 @@ function LocalWorkspaceManager({ workspace, manifests, activeLocal, dirty, busy,
       <details className="storage-details">
         <summary>Storage and integrity</summary>
         <dl>
+          <div><dt>Active revision</dt><dd><code>{workspace.activeRevisionId}</code></dd></div>
+          <div><dt>Last saved</dt><dd>{activeLocal ? formatTime(activeLocal.savedAt) : "This tab only"}</dd></div>
           <div><dt>Persistence</dt><dd>{storageStatus.persisted === true ? "Durable storage granted" : storageStatus.persisted === false ? "Browser may evict under storage pressure" : "Not reported"}</dd></div>
           <div><dt>Browser usage</dt><dd>{storageStatus.usage === null || storageStatus.quota === null ? "Not reported" : `${formatBytes(storageStatus.usage)} of ${formatBytes(storageStatus.quota)}`}</dd></div>
         </dl>
@@ -3596,12 +3876,37 @@ function LocalWorkspaceManager({ workspace, manifests, activeLocal, dirty, busy,
         <div className="edit-actions">
           {storageStatus.persisted === false && <button type="button" className="secondary-button" onClick={onRequestDurable}>Request durable storage</button>}
         </div>
+        <RecentEvents key={workspace.audit.at(-1)?.hash} events={workspace.audit} />
+        <details className="safeguards">
+          <summary>Safeguards</summary>
+          <p className="field-help">Files are read in your browser. Imports have size and structure limits. Unsafe links, external entities and unsupported markup are rejected. Review a file before adding it to a workspace.</p>
+          <p className="field-help">Restoring a revision keeps the previous history. Integrity checks can detect changes but cannot establish authorship. Saved data and downloads are unencrypted. Keep private information on a protected device.</p>
+          <p className="field-help">The app uses local fonts and has no analytics or tracking cookies. Converting a file leaves this workspace untouched.</p>
+        </details>
         <div className="storage-removal">
-          <button type="button" className="text-button" disabled={busy || storageQuarantined || manifests.length === 0} onClick={onForget}>Delete all local workspaces</button>
+          <button type="button" className="text-button" disabled={busy || backupBusy || storageQuarantined || (!manifests.length && !slots.length)} onClick={async () => { await onForget(); await refreshSlots(); }}>Delete all local workspaces</button>
         </div>
       </details>
     </section>
   );
+}
+
+function RecentEvents({ events }: { events: Workspace["audit"] }) {
+  const [page, setPage] = useState(0);
+  const recent = paginate([...events].reverse(), page, 12);
+  return <details className="recent-events">
+    <summary>Recent events ({events.length})</summary>
+    <ol reversed start={recent.total - recent.page * 12}>
+      {recent.items.map(event => <li key={event.hash}>
+        <details>
+          <summary>{event.action} · {event.outcome} <code>{event.hash.slice(0, 10)}</code></summary>
+          <p>{formatTime(event.at)} · {event.role} · {event.target}</p>
+          <code>{event.hash}</code>
+        </details>
+      </li>)}
+    </ol>
+    <ListPager pagination={recent} onPage={setPage} />
+  </details>;
 }
 
 function StorageQuarantine({ inspection, busy, onNotice, onRefresh }: { inspection: LocalWorkspaceStorageInspection; busy: boolean; onNotice: (message: string) => void; onRefresh: () => Promise<void> }) {
@@ -3804,7 +4109,7 @@ function makeHtmlArtifact(filename: string, html: string, download: boolean): Pr
 }
 
 function makeTextArtifact(filename: string, text: string, type: string): PreparedArtifact {
-  return { file: new File([text], filename, { type: type + ";charset=utf-8" }), disposition: "download" };
+  return { file: new File([text], filename, { type: type.includes("charset=") ? type : type + ";charset=utf-8" }), disposition: "download" };
 }
 
 function downloadText(filename: string, text: string, type: string) {

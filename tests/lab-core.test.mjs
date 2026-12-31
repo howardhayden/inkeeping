@@ -980,6 +980,7 @@ test("every exchange format preserves all 20 normalized record types on re-impor
     csv: ["types.csv", "text/csv"],
     tsv: ["types.tsv", "text/tab-separated-values"],
     "marc-text": ["types.mrk", "text/plain"],
+    marcxml: ["types.marcxml", "application/xml"],
   };
 
   for (const exchange of EXCHANGE_FORMATS) {
@@ -1015,6 +1016,7 @@ test("every exchange format can re-import a record at all canonical array maxima
     "laclab-json": ["maximum.in-keeping.json", "application/json"], "dublin-core": ["maximum.dc.xml", "application/xml"], mods: ["maximum.mods.xml", "application/xml"],
     "csl-json": ["maximum.csl.json", "application/json"], "schema-jsonld": ["maximum.jsonld", "application/ld+json"], ris: ["maximum.ris", "application/x-research-info-systems"],
     bibtex: ["maximum.bib", "application/x-bibtex"], csv: ["maximum.csv", "text/csv"], tsv: ["maximum.tsv", "text/tab-separated-values"], "marc-text": ["maximum.mrk", "text/plain"],
+    marcxml: ["maximum.marcxml", "application/xml"],
   };
   for (const exchange of EXCHANGE_FORMATS) {
     const [filename, mime] = files[exchange.value];
@@ -1022,7 +1024,7 @@ test("every exchange format can re-import a record at all canonical array maxima
     assert.equal(review.blocked, false, `${exchange.label}: ${review.summary} ${review.findings.map((finding) => finding.detail).join(" ")}`);
     assert.equal(review.records.length, 1, exchange.label);
   }
-  for (const format of ["dublin-core", "mods", "schema-jsonld", "csv", "tsv", "marc-text"]) {
+  for (const format of ["dublin-core", "mods", "schema-jsonld", "csv", "tsv", "marc-text", "marcxml"]) {
     const [filename, mime] = files[format];
     const review = await reviewImport(new File([formatRecords([record], format)], filename, { type: mime }));
     assert.equal(review.records[0].creators.length, 50, format);

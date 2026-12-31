@@ -8,10 +8,10 @@ A **finding** flags a record check. An **incident** is a problem staff track. Op
 
 ## Move around the workspace
 
-- The first desktop visit to a view shows a short hint when space allows. Choose **Guide** (the question mark on a phone) to read that view’s instructions at any time. No reading history is saved between sessions.
+- With the sidebar open, the first desktop visit to a view shows a short hint when space allows. Choose **Guide** (the question mark on a phone) to read that view’s instructions at any time. No reading history is saved between sessions.
 - You can enter library tasks in **Find**. For example, `subscriptions` goes to Electronic Resources, `conservation` to Preservation / Conservation and `orders` to Technical Services. Register changes use the same draft protection as other navigation.
 - Choose **Guide** and expand **Using the keyboard** for commands in this view. Tab from the top of the page to **Skip to main content**. From a populated Overview, **Skip to open issues** takes you past the map.
-- Use the sidebar to switch views. Up and Down move focus. Return opens the focused view. The first toolbar button hides or shows the sidebar. In a narrow window it opens the same destinations in a drawer.
+- Choose **Show sidebar** in the toolbar to switch views. Opening it with the keyboard puts focus on the current view. Up and Down move focus. Return opens the focused view. Escape closes the sidebar from within it. In a narrow window, **Workspace menu** opens the same destinations in a drawer.
 - Use **Find** (⌘K or Ctrl+K) and type a view name, two-digit number, title or ID. Up and Down choose a match. Return opens it. Escape returns to the original control. Search includes the current copy’s catalog titles, linked incidents, service entries, archival records, reference codes and schema names, even outside the current filters. It skips drafts, incident notes and evidence.
 - Try a title the reader knows. In the sample, `Coastal adaptation` finds the catalog record and **ACL-01**. Follow the incident from the record, or select the title on the incident to go back. When copies share a title, check the location and visibility before editing.
 - For a new collection in **Archives**, name the schema, then choose **Add first record**. Supply a unique record ID without spaces or use **Assign ID**. A reference such as `MS 208` belongs in **Reference code**. After applying the record, use that code in **Find**.
@@ -45,7 +45,8 @@ Click a dotted value or use Tab to reach it. The green branch follows the pointe
 
 A small triangle follows a dropdown value. Click the value to see its choices. With the menu open, use the arrow keys to explore, Return to choose or Escape to return to the current value. The rest of the draft stays open. In a group of text commands the underline marks the current section. Brackets with an × mark a checked option.
 
-- On the empty Overview, drop one catalog file or use **Import a file**. Review the summary and any findings, then choose **Continue** to record a decision. **Back to review** keeps what you typed. Dropping a file never applies records.
+- Choose **Convert a file** on Overview or type `convert` in **Find**. Choose the target format and download the file. A catalog batch can include all records or just one. [Conversion](IMPORTS.md#convert-a-file-without-importing-it) leaves the workspace unchanged and needs no verification.
+- To add records to the workspace, drop one catalog file on the empty Overview or use **Import a file**. Review the summary and any findings. **Convert this file** works directly from review. Return with **Back to import** or Escape. Choose **Continue** to record an import decision. **Back to review** keeps what you typed. Dropping a file never applies records.
 - In Records, switch between Findings when present, Comparison and Export. Click the title or choose **Edit record** to make a correction. A suppression conflict also offers **Edit visibility** to focus the public visibility setting. Expand **Contributors, edition and links** for secondary fields. For a suppressed record marked public, **Review access settings** takes you to the conflicting controls.
 - In Incidents, select Timeline, Evidence or Notes. Choose **Add note** in Notes to start a handoff directly. Applying the note keeps you there. Tab through the next action and owner to read them without opening a draft. Click the next action or owner on the timeline to edit it. The status and note appear underneath. You can still check the evidence or previous notes while you type. **Update incident** opens the same controls. Resolving requires evidence in the same update.
 - In Services, choose a register entry and use **Edit title** or select any editable value. Open **Ownership and access** to change the owner, system, workflow or sensitivity. This section starts open for new and restricted entries. Turn on **Field help** for definitions.
@@ -58,13 +59,15 @@ After applying an edit, choose **Save workspace…** in the confirmation line. Y
 
 Name the copy and choose **Save in this browser**. For later edits choose **Save changes**. Keep the tab open until the browser confirms the save. To return, choose **Saved workspaces** in the same browser profile and select your copy by name and save time. To manage copies, use **Local workspaces** in Reports. A saved sample stays a sample.
 
+**Download working copy** exports applied changes without a verified save. Use **Records → Export** for one record, **Reports → Catalog and operational exports** for a batch, or the download controls in Archives and Services. Staff drafts and the public notice have separate controls. Verified exports and public notices still require a verified saved copy.
+
 In **Reports**, a current-session backup includes applied changes in the tab. A saved backup uses the selected saved copy. Neither includes unfinished drafts. The files are unencrypted. Opening a backup replaces the current session after confirmation and keeps saved copies separate. The restored content remains unverified.
 
 **Restore** in Changes replaces the catalog records, configuration, archival schemas, archival records and service records in this tab with a new revision. It leaves incident history intact. Only the latest 20 revisions are retained.
 
 ## Start with one question
 
-**Where does the first recorded problem appear?** When both blocking and other issues are present, Overview starts with **Blocking**. Choose **All** to include everything. The queue shows the affected title or service when available. The stages beside the list narrow the investigation. **Workspace details** includes the record totals and a shortcut to the first affected stage. Several independent problems can exist at once.
+**Where does the first recorded problem appear?** When both blocking and other issues are present, Overview starts with **Blocking**. Choose **All** to include everything. The queue shows the affected title or service when available. Expand **System chain** above the list and choose a stage to narrow the investigation. **Workspace details** includes the record totals and a shortcut to the first affected stage. Several independent problems can exist at once.
 
 | Region | Stage | Evidence used to route a finding or incident |
 | --- | --- | --- |
@@ -80,13 +83,13 @@ Incidents opened from a finding retain its check code as the first evidence item
 ### Read the map
 
 - **Blocked** means a current error or an unresolved high-severity incident. A pair of short strokes marks this stage, and the outgoing pulse stops here.
-- **Review** means another finding or unresolved incident is present. Metadata warnings still hold ordinary export. Informational notices alone do not.
+- **Review** means another finding or unresolved incident is present. Metadata warnings still hold verified exports. Informational notices alone do not.
 - **Clear** means no issues were recorded at this stage. **No data** means there are no active catalog records, associated issues or open incidents to assess. On the first visit, expand **System chain** to see what each stage does before loading data.
 - The pulse between stages illustrates the route. Select **Pause flow** to stop the animation. Pausing lasts for the current application session, including trips to another view. The operating system's reduced-motion preference takes precedence.
 
 Hover over a stage or focus it to see its counts and recent changes. Matching rows are highlighted in place. The list keeps its order. Arrow keys move focus along the route. Home and End go to the first and last stage. Click or tap a stage, or press Enter or Space to select it. On a phone, tapping the mark beside the stage works too. The highlight continues toward later stages to show what could be affected. Their individual health marks stay independent. Select again, use **Clear filter** or press Escape within the chain to return to all stages.
 
-**View results** moves focus to the queue heading, which names the selected stage. One queue groups findings and open incidents by severity, then by stage. The four filters stay in place. Their counts follow the stage selection.
+**View results** moves focus to the queue heading, which names the selected stage. Fold **System chain** to give the queue more space. The stage stays selected and **Clear filter** appears beside the heading. One queue groups findings and open incidents by severity, then by stage. The four filters stay in place. Their counts follow the stage selection.
 
 - **All** shows every issue at the selected stage, including issues below blocking severity.
 - **Blocking** shows only errors and unresolved high-severity incidents. Choosing a stage from this view starts with **All** at that stage. You can then select **Blocking** again.

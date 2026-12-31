@@ -115,6 +115,7 @@ test("Import protects an active read and asks before dropping an unfinished deci
 
 test("Repeated Escape and Back respect a declined discard without leaving a hidden draft", async t => {
   const p = await start(t);
+  await button(p, "Show sidebar").press("Enter");
   await p.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: /Services/ }).press("Enter");
   await p.waitForURL(/view=services/);
   const status = p.locator(".save-status");

@@ -1,0 +1,129 @@
+/* Conversion stays on the same paper as the other sheets. */
+.app-shell .convert-command { padding-inline: 0; text-underline-offset: .26em; text-decoration: underline dotted; }
+.app-shell .first-actions { gap: .15rem .25rem; }
+.app-shell .first-actions .convert-command { padding-inline: .75rem; }
+.app-shell .first-actions > button { white-space: normal; }
+.app-shell .import-panel .convert-command { margin-inline-end: auto; }
+.import-panel .convert-command + .import-formats { margin-block: .1rem; }
+.converter { overflow-wrap: anywhere; }
+.converter[data-drop] { background: var(--green-soft); outline: .5rem solid var(--green-soft); }
+.app-shell .converter-intro { font: 1.07rem/1.5 var(--book); color: #424d42; text-wrap: pretty; margin-block: 0 1rem; }
+.converter-file, .conversion-save { display: flex; align-items: baseline; gap: .25rem 1.1rem; flex-wrap: wrap; }
+.converter-file .choose-file span, .conversion-save button { padding-inline: 0; }
+.converter-file > :last-child, .conversion-save bdi { color: var(--muted); font-size: .92rem; }
+.converter :is(summary,.choose-file,.conversion-save button) { min-height: 2.5rem; align-content: center; }
+.converter summary, .verified-actions summary { color: var(--green); font-size: .94rem; padding-block: .48rem; }
+.converter .converter-formats { margin-top: .8rem; }
+.converter .converter-formats p, .converter li { font-size: .97rem; }
+.converter :is(.conversion-limit,.conversion-note,.conversion-status), .app-shell p.copy-note {
+  font-size: .92rem;
+  color: var(--muted);
+  line-height: 1.46;
+  text-wrap: pretty;
+  margin: .35rem 0 .5rem;
+}
+.conversion-status:empty { display: none; }
+.conversion-result { margin-top: 1rem; }
+.conversion-line {
+  color: var(--ink);
+  font-size: 1rem;
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  align-items: center;
+  gap: .5rem;
+  min-height: 2.6rem;
+  margin: 0;
+}
+.conversion-line > span:first-child { font: .9rem "Jost", system-ui, sans-serif; color: var(--muted); margin: 0; }
+.conversion-line > span:last-child, .app-shell .conversion-line select { font-size: 1rem; min-width: 0; max-width: 100%; padding-inline-start: 0; }
+.converter .conversion-note { margin-top: 1rem; }
+.converter-preview pre {
+  font: .81rem/1.65 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 3;
+  max-height: 22dvh;
+  overflow: auto;
+  margin: .35rem 0 .75rem;
+  padding: .7rem .95rem;
+  background-color: #f7f6f0;
+}
+.converter-preview pre:focus-visible { outline: 2px solid var(--green); }
+.conversion-save { margin-top: .55rem; }
+.working-action { display: flex; align-items: baseline; flex-wrap: wrap; min-width: 0; column-gap: .35rem; }
+.working-action .chain-action { padding-inline: 0; font-size: .98rem; text-decoration: underline; }
+.app-shell .verified-actions { grid-column: 1 / -1; margin: 0; min-width: 0; }
+.app-shell .verified-actions summary { color: var(--muted); font-size: .87rem; }
+.app-shell .finding-code { color: var(--muted); overflow-wrap: anywhere; font: .76rem var(--mono); }
+@container desk (width < 23rem) {
+  .conversion-line { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: .3rem; }
+}
+@media (forced-colors: active) {
+  .converter[data-drop] { outline: solid 2px Highlight; }
+  .converter-preview pre:focus-visible { outline-color: Highlight; }
+}
+.app-shell .exchange-choice {
+  display: flex;
+  align-items: baseline;
+  gap: .65rem;
+  font: .92rem/1.5 "Jost", system-ui, sans-serif;
+  color: var(--muted);
+  text-align: start;
+  margin: .65rem 0;
+}
+.exchange-choice input { flex: none; }
+.app-shell .record-browser .catalog-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem .6rem;
+  flex-wrap: wrap;
+}
+.app-shell .discovery-link {
+  color: var(--green);
+  font-size: .91rem;
+  font-weight: 360;
+  padding-inline: 0;
+  text-decoration: underline dotted;
+  text-underline-offset: .26em;
+}
+.app-shell .normalization-trace { margin-bottom: .85rem; }
+.normalization-trace summary, .report-reader .packet-download > summary {
+  color: var(--green);
+  font-size: .95rem;
+  padding-block: .5rem;
+}
+.normalization-trace dl { margin: .4rem 0 1rem; }
+.normalization-trace dl > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: .25rem 1rem;
+  padding-block: .55rem;
+  overflow-wrap: anywhere;
+}
+.normalization-trace dt, .schema-field summary code { color: var(--muted); font: .78rem/1.65 var(--mono); }
+.normalization-trace dd { margin: 0; white-space: pre-wrap; font: 1rem/1.6 var(--book); }
+.archive-totals, .empty-saves { font-size: .89rem; color: var(--muted); }
+.archive-totals { padding: .2rem .5rem .65rem; }
+.app-shell .blank-document { justify-self: start; padding-inline: 0; font-size: .95rem; }
+.reports-view .markdown-downloads { border-top: 1px solid var(--line); }
+.reports-view .markdown-downloads > summary { padding-block: .7rem; color: var(--ink); }
+.markdown-downloads .edit-actions { justify-content: flex-start; column-gap: 1.2rem; }
+.markdown-downloads .edit-actions button { padding-inline: 0; }
+.recent-events ol { padding-inline-start: 2.45rem; }
+.recent-events li { margin-bottom: .5rem; }
+.recent-events li > details > summary { font-weight: 360; }
+.recent-events code, .storage-details dd code { font: .8rem/1.6 var(--mono); overflow-wrap: anywhere; }
+.recent-events li p { margin-block: .35rem; }
+.recent-events li::marker, .recent-events code, .recent-events p { color: var(--muted); }
+.recent-events summary, .safeguards summary { padding-block: .5rem; font-size: .95rem; }
+.issue-context { color: var(--muted); font-size: .86rem; margin-top: .3rem; }
+.issue-context code { font: .75rem/1.5 var(--mono); }
+@media (hover: hover) and (pointer: fine) {
+  .plain-row .issue-context { opacity: 0; transition: opacity .2s; }
+  .plain-row:is(:hover,:focus) .issue-context { opacity: 1; }
+  .queue-list .plain-row { padding-block: 1rem .65rem; }
+}
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .plain-row .issue-context { transition: none; opacity: 1; }
+}

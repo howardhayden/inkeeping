@@ -4,6 +4,16 @@ IN KEEPING treats every selected file as untrusted. Import is a three-boundary o
 
 This document is the operational file boundary. [Data formats](DATA_FORMATS.md) defines the canonical records, [interoperability](INTEROPERABILITY.md) defines crosswalk losses, and [standards and references](STANDARDS_AND_REFERENCES.md) states what has and has not been externally validated.
 
+## Convert a file without importing it
+
+Choose **Convert a file** and select or drop a single catalog or archival file. If the file is already open in import review, choose **Convert this file**. Check **From**, choose **Convert to**, then use **Preview** or **Download**. For a catalog batch, **Include** lets you select one record or keep the full batch. The preview shows up to 12,000 characters. The download contains the full conversion of your selection.
+
+The converter works in this browser. It needs no record verification, disposition, saved workspace or signed checkpoint. It reads only the selected file and leaves the workspace, drafts and audit history unchanged. A converted file carries no new authority. Importing it later starts a new review. The [workspace disposition rules](#evidence-disposition-boundary) still apply to admission and verified workspace outputs.
+
+The converter uses the same file readers and structural limits described below. Catalog copies may share an ISBN or another stable identifier. Such matches and the workspace warning manifest limit can appear in **File notes** without preventing conversion. Unsafe links, missing titles, duplicate record IDs, malformed files and invalid record shapes still require correction. Keep the original and check the [fields each format carries](INTEROPERABILITY.md#converting-between-formats) before sharing the result.
+
+Earlier IN KEEPING files can have a Dublin Core collection wrapper, empty identifier slots in CSL-JSON, or a local ID at the start of the Schema.org identifier array. **Convert this file** recognizes these bounded profiles. The original bytes and digest stay associated with the source. The transformed data is available only for conversion. Save a current IN KEEPING JSON file and import that file for a new workspace review.
+
 ## Shared input boundary
 
 - Files must contain at least one byte and decode as UTF-8. A leading UTF-8 BOM is removed. Invalid UTF-8, C0 control characters other than tab/LF/CR, and DEL are rejected.
@@ -91,7 +101,7 @@ After parsing, every element and applied namespaced attribute must belong to the
 
 | Catalog XML profile | Required namespace | Accepted roots | Format-specific boundary |
 | --- | --- | --- | --- |
-| MARCXML | `http://www.loc.gov/MARC21/slim` | `collection`, `record` | Exact leader/controlfield/datafield order and structure; 1–1,000 records; at most 256 data fields and 1,024 retained control/subfield evidence elements per record. The leader must be a valid 24-character MARC21 bibliographic leader. XML `id` attributes are ASCII NCNames, 1–256 characters, unique across the document. |
+| MARCXML | `http://www.loc.gov/MARC21/slim` | `collection`, `record` | Each file contains 1–1,000 records. Each record must present its leader, control fields and data fields in that order. The reader accepts up to 512 data fields and 1,024 subfields per record. The separate limit of 1,024 source elements includes the leader, control fields, subfields and retained optional attributes. The leader must be a valid 24-character MARC21 bibliographic leader. XML `id` attributes are ASCII NCNames, 1–256 characters, unique across the document. |
 | MODS | `http://www.loc.gov/mods/v3` | `modsCollection`, `mods` | Only the implemented, text-bounded element paths are accepted. The only semantic attributes are `titleInfo@type` (`primary` or `alternative`), `roleTerm@type` (`text`), `genre@authority` and `identifier@type` (1–64-character controlled tokens), `accessCondition@type` (`license`), and required `relatedItem@type` (`series`). Accepted attributes are retained as ordered source evidence. Every other attribute, `extension`, or unsupported structure rejects the file. |
 | OAI Dublin Core batch | record namespace `http://www.openarchives.org/OAI/2.0/oai_dc/`; element namespace `http://purl.org/dc/elements/1.1/`; optional IN KEEPING wrapper `https://hah.dev/ns/in-keeping/1` | `oai_dc:dc`, IN KEEPING `collection` | Direct, text-only elements from the implemented 15-element DCMES profile; 1–1,000 records. Namespace declarations are accepted, but the document root, each `oai_dc:dc` record, and every DCMES leaf accept no semantic attributes. Any such attribute rejects the file. |
 
@@ -161,7 +171,7 @@ EAD 2002 alone may also use XLink. The root must be `ead`; the document must con
 
 Imported and generated record IDs use the safe local ID syntax. Export to EAD additionally requires an XML NCName (`[A-Za-z_][A-Za-z0-9_.-]{0,127}`); use the native archive package if a valid local ID cannot be expressed that way.
 
-EAD4, EAD3, and EAD 2002 export inspect every record before serialization. A nonempty value whose field ID is outside the exact 15-field core in [data formats](DATA_FORMATS.md#default-descriptive-fields) rejects the entire export and identifies the custom field and record. A populated core field also rejects if its schema kind, repeatability, or fixed EAD mapping has changed, or if the stored scalar/array shape does not match the fixed cardinality. `reference_code` and `title` must be nonempty. Empty custom values do not carry data and do not block export. There is no local-note fallback, scalar joining, or silent omission; use the lossless archive schema package whenever custom-field values or custom EAD semantics must be preserved.
+Default and verified EAD4, EAD3, and EAD 2002 exports inspect every record before serialization. A separate opt-in [working conversion](INTEROPERABILITY.md#converting-between-formats) can turn custom data into labeled notes before these checks. A nonempty value whose field ID is outside the exact 15-field core in [data formats](DATA_FORMATS.md#default-descriptive-fields) rejects the entire export and identifies the custom field and record. A populated core field also rejects if its schema kind, repeatability, or fixed EAD mapping has changed, or if the stored scalar/array shape does not match the fixed cardinality. `reference_code` and `title` must be nonempty. Empty custom values do not carry data and do not block export. There is no local-note fallback, scalar joining, or silent omission; use the lossless archive schema package whenever custom-field values or custom EAD semantics must be preserved.
 
 ### AtoM and ArchivesSpace CSV detection
 
@@ -214,6 +224,8 @@ Retained elements are normalized display evidence, **not a raw byte-for-byte pre
 Archive and service records do not retain a separate per-record original-source version. Their Technical Report sections therefore use **Entered active values** and **Canonical active record**, not **Original input** and **New output**. Keep the authoritative archival/service source and its independently managed custody metadata when source-version evidence is required.
 
 ## Operator release checklist
+
+Use this checklist for a governed workspace handoff. The [standalone converter](#convert-a-file-without-importing-it) works independently of these release steps.
 
 1. Work in a disposable copy of the receiving system and keep the original file unchanged.
 2. Verify filename, byte count, SHA-256 digest, detected format, record count, and every error or warning.

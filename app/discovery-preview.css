@@ -1,0 +1,50 @@
+.quick-open.reading-sheet:has(.discovery-browser) {
+  inline-size: min(52rem, 100% - 2rem);
+}
+.reading-sheet .discovery-browser {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
+  gap: clamp(1.2rem, 4vw, 2.35rem);
+  padding: 0;
+  border: 0;
+  margin-top: 1.4rem;
+}
+.discovery-browser > * { min-width: 0; }
+.discovery-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .3rem;
+  font-size: .91rem;
+  margin-block: .62rem;
+  color: var(--muted);
+}
+.discovery-count nav { display: flex; gap: .8rem; }
+.discovery-count .chain-action { min-height: 1.65rem; font-size: inherit; }
+.reading-sheet .discovery-browser .record-list {
+  border: 0;
+  overflow: visible;
+  scrollbar-gutter: auto;
+}
+.reading-sheet .discovery-browser .record-row {
+  grid-template-columns: minmax(0, 1fr);
+  gap: .15rem;
+  padding: .62rem .72rem;
+  border-block-end: 0;
+  overflow-wrap: anywhere;
+}
+.discovery-browser .record-row strong { white-space: normal; font-size: 1rem; line-height: 1.27; }
+.discovery-browser .record-row small { font-size: .86rem; }
+.discovery-browser .record-row.selected { color: var(--green); background: var(--green-soft); }
+.discovery-item h3 {
+  font: 350 1.48rem/1.22 Jost, system-ui, sans-serif;
+  margin: .15rem 0 .4rem;
+  text-wrap: pretty;
+  scroll-margin-block: 1rem;
+}
+.reading-sheet .discovery-item p { margin: 0 0 .55rem; }
+.discovery-item dl { margin-block-start: 1rem; }
+@media (forced-colors: active) {
+  .discovery-browser .record-row.selected { outline: 2px solid Highlight; outline-offset: -2px; }
+}

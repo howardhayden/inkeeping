@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createBlankWorkspace, recordEvidenceDisposition, upsertServiceRecord } from "../app/lab-core.ts";
+import { activeRevision, applyImport, createBlankWorkspace, recordEvidenceDisposition, reviewImport, upsertServiceRecord } from "../app/lab-core.ts";
 import { verifyOutputFreshness } from "../app/output-freshness.ts";
+import { formatRecords } from "../app/record-formats.ts";
 import { makeServiceRecord } from "../app/service-register.ts";
 
 const ACTIVE = { id: "ws-11111111-1111-4111-8111-111111111111", token: "token-a", savedAt: "2026-08-31T00:00:00.000Z" };
@@ -296,27 +297,129 @@ test("mutation while the second saved-state read is pending is detected before t
   assert.equal(fences, 0);
 });
 
-test("diagnostic output activates once without claiming a named-workspace fence", async () => {
-  const workspace = await createBlankWorkspace("Diagnostic activation");
-  let fences = 0;
-  let clicks = 0;
-  const lease = await verifyOutputFreshness(workspace, context(workspace, {
-    activeLocal: null,
-    activateWorkspace: async () => { fences += 1; },
-  }).value, "diagnostic");
+function captureDownloads(t) {
+  const downloads = [];
   const originalDocument = globalThis.document;
   const originalWindow = globalThis.window;
-  const anchor = { href: "", rel: "", referrerPolicy: "", download: "", target: "", click: () => { clicks += 1; }, remove: () => undefined };
-  globalThis.document = { createElement: () => anchor, body: { append: () => undefined } };
+  globalThis.document = {
+    createElement: () => ({ click() { downloads.push(this.download); }, remove() {} }),
+    body: { append: () => undefined },
+  };
   globalThis.window = { setTimeout: (callback) => { callback(); return 0; } };
-  try {
-    await lease.activate(artifact(), "download");
-  } finally {
+  t.after(() => {
     if (originalDocument === undefined) delete globalThis.document;
     else globalThis.document = originalDocument;
     if (originalWindow === undefined) delete globalThis.window;
     else globalThis.window = originalWindow;
-  }
+  });
+  return downloads;
+}
+
+test("diagnostic output activates once without claiming a named-workspace fence", async t => {
+  const workspace = await createBlankWorkspace("Diagnostic activation");
+  const downloads = captureDownloads(t);
+  let fences = 0;
+  const lease = await verifyOutputFreshness(workspace, context(workspace, {
+    activeLocal: null,
+    activateWorkspace: async () => { fences += 1; },
+  }).value, "diagnostic");
+  await lease.activate(artifact(), "download");
   assert.equal(fences, 0);
-  assert.equal(clicks, 1);
+  assert.deepEqual(downloads, ["artifact.txt"]);
+});
+
+test("working downloads use the applied unverified catalog before and after a local save", async t => {
+  const blank = await createBlankWorkspace();
+  const source = new File(["id,title\nBOOK-1,Winter Light"], "winter.csv", { type: "text/csv" });
+  const workspace = await applyImport(blank, await reviewImport(source), {
+    decision: "admit-unverified", claimedOrigin: "direct-export", custodyNote: "Received from cataloging.",
+    actorRoleClaim: "Cataloger", rationale: "Prepare a local review copy.", policyReference: "TEST-1",
+    atBrowser: ACTIVE.savedAt, timeBasis: "browser-clock-untrusted",
+  });
+  const before = structuredClone(workspace);
+  const downloads = captureDownloads(t);
+  for (const [status, saved] of [["not-saved", null], ["unsaved-changes", blank], ["current", workspace]]) {
+    const harness = context(workspace, {
+      activeLocal: saved ? ACTIVE : null, dirty: saved !== workspace,
+      openWorkspace: async () => {
+        assert.ok(saved, "An unnamed tab should never read saved storage");
+        return opened(saved, { continuityAnchor: null, continuity: null, externalContinuity: null });
+      },
+      activateWorkspace: async () => assert.fail("A working file cannot claim authoritative activation"),
+    });
+    const lease = await verifyOutputFreshness(workspace, harness.value, "working");
+    assert.equal(lease.savedCopyStatus, status);
+    assert.equal(lease.externalContinuity.status, "policy-pin-missing");
+    const text = formatRecords(activeRevision(lease.artifactWorkspace).records, "mods");
+    assert.match(text, /Winter Light/);
+    const file = new File([text], "winter.mods.xml", { type: "application/xml" });
+    await lease.activate(file, "download");
+    await assert.rejects(lease.activate(file, "download"), /already consumed/i);
+  }
+  assert.deepEqual(downloads, Array(3).fill("winter.mods.xml"));
+  assert.deepEqual(workspace, before);
+  await assert.rejects(verifyOutputFreshness(workspace, context(workspace).value, "authoritative"), /unresolved evidence authority/i);
+});
+
+test("working output rejects stale or recovered copies and a token change during preparation", async t => {
+  const workspace = await createBlankWorkspace();
+  const downloads = captureDownloads(t);
+  let token = ACTIVE.token;
+  const harness = context(workspace, { dirty: true, openWorkspace: async () => opened(workspace, { token }) });
+  const lease = await verifyOutputFreshness(workspace, harness.value, "working");
+  token = "token-b";
+  await assert.rejects(lease.activate(artifact(), "download"), /changed while the artifact was being prepared/i);
+  await assert.rejects(verifyOutputFreshness(workspace, harness.value, "working"), /saved copy changed/i);
+  const recovered = context(workspace, { openWorkspace: async () => opened(workspace, { recoveredFromPrevious: true }) });
+  await assert.rejects(verifyOutputFreshness(workspace, recovered.value, "working"), /saved copy changed/i);
+  assert.deepEqual(downloads, []);
+});
+
+test("working files check drafts and storage both before rendering and just before activation", async t => {
+  const workspace = await createBlankWorkspace();
+  const downloads = captureDownloads(t);
+  for (const [guard, normal, blocked, reason] of [
+    ["getPendingDrafts", false, true, /form drafts/i],
+    ["getOperationInProgress", false, true, /operation is still finishing/i],
+    ["getStorageQuarantined", false, true, /storage is quarantined/i],
+    ["getStorageVersion", 3, 4, /storage changed/i],
+    ["getSessionVersion", 7, 8, /session changed/i],
+  ]) {
+    let state = normal;
+    const harness = context(workspace, { activeLocal: null, [guard]: () => state });
+    const lease = await verifyOutputFreshness(workspace, harness.value, "working");
+    state = blocked;
+    await assert.rejects(lease.activate(artifact(), "download"), reason);
+    await assert.rejects(verifyOutputFreshness(workspace, harness.value, "working"), reason);
+  }
+  assert.deepEqual(downloads, []);
+});
+
+test("an edit started during the final saved-copy read cancels the working download", async t => {
+  const workspace = await createBlankWorkspace();
+  const downloads = captureDownloads(t);
+  let reads = 0;
+  let editing = false;
+  const harness = context(workspace, {
+    getPendingDrafts: () => editing,
+    openWorkspace: async () => {
+      if (++reads === 2) editing = true;
+      return opened(workspace);
+    },
+  });
+  const lease = await verifyOutputFreshness(workspace, harness.value, "working");
+  await assert.rejects(lease.activate(artifact(), "download"), /form drafts/i);
+  assert.equal(reads, 2);
+  assert.deepEqual(downloads, []);
+});
+
+test("working output binds the unsaved snapshot and rejects tampering before or after rendering", async t => {
+  const workspace = await createBlankWorkspace();
+  const downloads = captureDownloads(t);
+  const harness = context(workspace, { activeLocal: null });
+  const lease = await verifyOutputFreshness(workspace, harness.value, "working");
+  workspace.name = "Changed without a matching audit entry";
+  await assert.rejects(lease.activate(artifact(), "download"), /artifact snapshot changed/i);
+  await assert.rejects(verifyOutputFreshness(workspace, harness.value, "working"), /audit chain is invalid/i);
+  assert.deepEqual(downloads, []);
 });

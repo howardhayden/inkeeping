@@ -32,12 +32,12 @@ dialog.app-sidebar:not([open]) { display: none; }
 }
 aside.app-sidebar[inert] { margin-inline-start: calc(-1 * var(--source-width)); visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) {
-  aside.app-sidebar[data-slide=true] { transition: margin-inline-start .22s cubic-bezier(.22,1,.36,1), visibility .22s; }
+  aside.app-sidebar[data-slide=true] { transition: margin-inline-start var(--unfold-time) var(--settle), visibility var(--unfold-time); }
 }
 .identity { padding: 1.3rem 1rem 1.25rem 1.45rem; }
 .brand-block { display: flex; align-items: center; gap: .55rem; }
 .brand-mark { width: 1.7rem; height: 1.7rem; color: var(--green); }
-.brand-block strong { font: 395 1.02rem/1.2 "Jost", system-ui, sans-serif; letter-spacing: .078em; overflow-wrap: anywhere; }
+.brand-block strong, .window-name .wordmark { font: 395 1.02rem/1.2 "Jost", system-ui, sans-serif; letter-spacing: .078em; overflow-wrap: anywhere; }
 .session-identity { display: flex; flex-wrap: wrap; gap: .18rem .48rem; margin: .18rem 0 0 2.27rem; color: #596050; font-size: .8rem; }
 .session-identity span { max-inline-size: 100%; overflow-wrap: anywhere; }
 .session-identity small { font: inherit; color: var(--green); }
@@ -56,7 +56,7 @@ aside.app-sidebar[inert] { margin-inline-start: calc(-1 * var(--source-width)); 
   padding: .55rem .85rem;
   font: 350 1rem/1.45 "Jost", system-ui, sans-serif;
   letter-spacing: -.005em;
-  transition: background .14s ease-out, transform .15s ease-out;
+  transition: background-color var(--unfold-time) var(--settle), box-shadow var(--unfold-time) var(--settle), color var(--trace-time), transform var(--trace-time) var(--settle);
 }
 .view-item span { font: .72rem/1 var(--mono); color: #64695c; }
 .view-item:nth-child(2), .view-item:nth-child(5) { margin-top: 1.05rem; }
@@ -104,7 +104,7 @@ aside.app-sidebar[inert] { margin-inline-start: calc(-1 * var(--source-width)); 
   background: transparent;
   font-size: .98rem;
   color: var(--mark);
-  transition: background .12s, transform .13s;
+  transition: background-color var(--trace-time), color var(--trace-time), transform var(--trace-time) var(--settle);
 }
 .app-header .chain-action:hover:enabled { color: var(--mark); }
 .app-header .chain-action:active:enabled { transform: scale(.965); }
@@ -151,12 +151,10 @@ aside.app-sidebar[inert] { margin-inline-start: calc(-1 * var(--source-width)); 
 }
 .main-area > .overview { margin-top: 0; }
 .main-area > section { margin-inline: auto; }
-.overview .chain-heading { padding-inline: .35rem; }
 .overview .chain-zone::before { background: #f2f3ec; }
 .overview .chain-zone:first-of-type::before { background: linear-gradient(115deg, #f5f1e7, #f4f3ed); }
 .overview .chain-zone:last-of-type::before { background: linear-gradient(115deg, #edf1ea, #eff3ee); }
 .chain-key, .chain-detail { padding-inline: .4rem; }
-.overview .chain-heading h2 { font-size: 1.36rem; }
 .queue-tools h1 { font-size: clamp(1.55rem, 4.8cqi, 1.92rem); }
 .plain-row { padding-block: 1.08rem; }
 .plain-row strong { font-size: 1.025rem; }
@@ -245,9 +243,9 @@ dialog.import-panel {
   background: var(--canvas);
   box-shadow: var(--window-shadow);
 }
-dialog.import-panel::backdrop, .app-sidebar::backdrop { background: #20342326; }
-@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
-  dialog.import-panel::backdrop, .app-sidebar::backdrop { backdrop-filter: blur(3px); }
+.app-shell dialog::backdrop { background: transparent; }
+@media (forced-colors: none) and (not (prefers-reduced-transparency: reduce)) {
+  .app-shell dialog::backdrop { backdrop-filter: var(--frost); }
 }
 @media (max-width: 920px) {
   .app-shell { --inset: 4%; }
@@ -304,13 +302,17 @@ dialog.import-panel::backdrop, .app-sidebar::backdrop { background: #20342326; }
   .main-area { padding-top: .65rem; }
   .endpaper { display: none; }
 }
-@media (prefers-reduced-motion: no-preference) and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
-  .main-area > section:not(.overview,.first-use) { animation: read-in .19s ease-out; }
-  dialog.import-panel[open] { animation: read-in .17s ease-out; }
-  dialog.app-sidebar[open] { animation: reveal .22s cubic-bezier(.22,1,.36,1); }
+/* A single persistent reader carries the transition in both directions.
+   The controls, sidebar and its illustration remain in their own plane. */
+@media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .main-area { transition: filter var(--frost-time) ease; }
+  .main-area[data-turning] { filter: var(--frost); }
+  .main-area:is(:has(:focus-visible:not(h1,h2,h3)),:has(select:open)) { transition: none; }
+  .endpaper { transition: opacity var(--frost-time) ease; }
 }
-@keyframes read-in { from { filter: blur(2px); opacity: .72; } to { filter: none; opacity: 1; } }
-@keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@media (prefers-reduced-transparency: reduce) {
+  .main-area[data-turning] { filter: none; }
+}
 @media (forced-colors: active) {
   .endpaper { display: none; }
   .app-sidebar, dialog.import-panel, .app-header { outline: 1px solid CanvasText; }

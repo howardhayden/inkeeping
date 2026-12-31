@@ -416,12 +416,12 @@ export const FIXTURE_RECORDS: CatalogRecord[] = [
 ];
 
 export const FIXTURE_INCIDENTS: Incident[] = [
-  incident("ACL-01", "Full text leaves the authenticated route", "Electronic access", "high", "BIB-00814", ["Entitlement active", "Redirect host outside proxy rule"], "Review target host and vendor case"),
-  incident("ACL-02", "Online book appears under Video", "Discovery metadata", "medium", "BIB-102884", ["RDA fields indicate text", "Local 999 outranks controlled fields"], "Correct rule priority and recheck"),
-  incident("ACL-03", "Available copy cannot be requested", "Fulfillment", "medium", "BIB-000287", ["Item is available", "Temporary location blocks request"], "Clear stale location through inventory workflow"),
-  incident("ACL-04", "Release removes availability labels", "Change control", "high", undefined, ["Legacy status omitted from fixture", "Rollback check passes"], "Add mixed-version status fixtures"),
-  incident("ACL-05", "Filtering does not announce results", "Accessibility", "medium", undefined, ["Focus remains visible", "Result count is not announced"], "Add status message and repeat manual checks"),
-  incident("ACL-06", "Shared resolver change fails for one member", "Consortium", "high", "BIB-009921", ["Three members pass", "One local override double-proxies"], "Remove only the conflicting override"),
+  incident("ACL-01", "Full text leaves the authenticated route", "Electronic access", "high", "BIB-00814", ["North River University · The DOI resolves, but the publisher handoff drops the subscribed route.", "Entitlement active", "Redirect host outside proxy rule"], "Review target host and vendor case"),
+  incident("ACL-02", "Online book appears under Video", "Discovery metadata", "medium", "BIB-102884", ["Shared discovery · The public format facet disagrees with the catalog.", "RDA fields indicate text", "Local 999 outranks controlled fields"], "Correct rule priority and recheck"),
+  incident("ACL-03", "Available copy cannot be requested", "Fulfillment", "medium", "BIB-000287", ["North River University · Graduate readers cannot request pickup at the Annex.", "Item is available", "Temporary location blocks request"], "Clear stale location through inventory workflow"),
+  incident("ACL-04", "Release removes availability labels", "Change control", "high", undefined, ["Shared discovery · The release check lost an availability label.", "Legacy status omitted from fixture", "Rollback check passes"], "Add mixed-version status fixtures"),
+  incident("ACL-05", "Filtering does not announce results", "Accessibility", "medium", undefined, ["North River University · Readers using a screen reader receive no update after filtering.", "Focus remains visible", "Result count is not announced"], "Add status message and repeat manual checks"),
+  incident("ACL-06", "Shared resolver change fails for one member", "Consortium", "high", "BIB-009921", ["Lake County College · Only one member loses the authenticated route.", "Three members pass", "One local override double-proxies"], "Remove only the conflicting override"),
 ];
 
 const SAMPLE_TIME = "2026-08-20T14:00:00.000Z";
@@ -1674,10 +1674,34 @@ function markdownInline(value: string): string {
     .replace(/([\\`*_{}\u005b\u005d()#+.!|~-])/g, "\\$1");
 }
 
-export function exportPacket(workspace: Workspace): string {
-  const revision = activeRevision(workspace);
+export type CatalogLayout = "current" | "lacl" | "basic";
+
+// Both early packet layouts advertised the same schema and version. The
+// first reader rejected the later contributor and metadata keys outright.
+export function basicCatalogPacket(records: CatalogRecord[], label: string, revision?: string): string {
   const packet = {
-    schema: CATALOG_PACKET_SCHEMA,
+    schema: LAB_SCHEMA, version: LAB_VERSION, kind: "catalog-batch",
+    provenance: { label, exportedAt: new Date().toISOString(), revision },
+    records: records.map(record => {
+      const { id, title, creators, year, format, identifiers, links, availability, edition, location, suppressed, publicVisible, requestable } = record;
+      if (!["Article", "Book", "Online book", "Serial", "Video", "Other"].includes(format)) {
+        throw new Error(id + " uses " + format + ", which the first LACL readers cannot open. Turn off Basic fields.");
+      }
+      const extra = identifiers.find(item => !["doi", "isbn", "issn", "oclc", "local"].includes(item.scheme));
+      if (extra) throw new Error(id + " has an unsupported " + extra.scheme.toUpperCase() + " identifier. Turn off Basic fields to keep it.");
+      return { id, title, creators, year, format, identifiers, links, availability, edition, location, suppressed, publicVisible, requestable };
+    }),
+  };
+  const text = JSON.stringify(packet, null, 2);
+  if (new TextEncoder().encode(text).length > MAX_FILE_BYTES) throw new Error("The first LACL readers accept up to 5 MiB. Convert fewer records.");
+  return text;
+}
+
+export function exportPacket(workspace: Workspace, layout: CatalogLayout = "current"): string {
+  const revision = activeRevision(workspace);
+  if (layout === "basic") return basicCatalogPacket(revision.records, workspace.name, revision.id);
+  const packet = {
+    schema: layout === "lacl" ? LAB_SCHEMA : CATALOG_PACKET_SCHEMA,
     version: LAB_VERSION,
     kind: "catalog-batch",
     provenance: { label: workspace.name, exportedAt: new Date().toISOString(), revision: revision.id },
@@ -1702,7 +1726,7 @@ export function exportPacket(workspace: Workspace): string {
   return JSON.stringify(packet, null, 2);
 }
 
-export async function verifyAudit(workspace: Workspace): Promise<boolean> {
+async function verifyAuditLinks(workspace: Workspace): Promise<boolean> {
   if (!workspace.audit.length) return false;
   let previousHash = "GENESIS";
   for (const [index, event] of workspace.audit.entries()) {
@@ -1721,6 +1745,11 @@ export async function verifyAudit(workspace: Workspace): Promise<boolean> {
     if (hash !== event.hash) return false;
     previousHash = hash;
   }
+  return true;
+}
+
+export async function verifyAudit(workspace: Workspace): Promise<boolean> {
+  if (!(await verifyAuditLinks(workspace))) return false;
   const latestStateDigest = workspace.audit.at(-1)?.stateDigest;
   if (!latestStateDigest) return false;
   if (latestStateDigest !== await workspaceStateDigest(workspace)
@@ -1729,6 +1758,66 @@ export async function verifyAudit(workspace: Workspace): Promise<boolean> {
 }
 
 export async function validateWorkspaceSnapshot(value: unknown): Promise<Workspace> {
+  const workspace = await checkedWorkspaceStructure(value);
+  if (!workspace.audit.at(-1)?.stateDigest) throw new Error("The latest audit event must bind the saved workspace state.");
+  if (!(await verifyAudit(workspace))) throw new Error("Saved workspace audit chain is invalid.");
+  return workspace;
+}
+
+/**
+ * The original browser slots hashed events and revision contents, but never
+ * bound the workspace to a terminal event. Bind only a detached recovery
+ * copy, with the digest of the old slot. No ordinary snapshot reader can
+ * opt into this path. The copy still requires explicit backup disposition.
+ */
+export async function prepareLegacySlotForReview(value: unknown, slot: "A" | "B" | "C"): Promise<Workspace> {
+  const root = asObject(structuredClone(value), "The old browser slot must contain a workspace.");
+  if (Array.isArray(root.audit) && root.audit.some((event) => event && Object.hasOwn(event, "stateDigest"))) {
+    // Never replace a missing or invalid terminal binding in a newer ledger.
+    return validateWorkspaceSnapshot(root);
+  }
+  exactKeys(root, ["schema", "version", "name", "createdAt", "updatedAt", "activeRevisionId", "revisions", "incidents", "audit"]);
+  const digest = await sha256Hex(new TextEncoder().encode(JSON.stringify(root)));
+  if (Array.isArray(root.revisions)) {
+    const revisions = root.revisions;
+    if (revisions.some((revision) => revision && Object.hasOwn(revision, "serviceRecords"))) throw new Error("A workspace with service records requires a state-bound ledger.");
+    // The earliest 20-revision rolling window left its retired parent ID on
+    // the first revision. A retained parent or any other gap is still invalid.
+    const first = revisions[0];
+    if (revisions.length === 20 && typeof first?.parentId === "string" && SAFE_ID.test(first.parentId)
+      && !revisions.some((revision) => revision?.id === first.parentId)) first.parentId = null;
+  }
+  let workspace = await checkedWorkspaceStructure(root);
+  if (!(await verifyAuditLinks(workspace))) throw new Error("The old browser slot's audit chain is invalid.");
+  // Early table readers used explicit undefined metadata values for absent
+  // columns. Only after validating the original revision digest, fill those
+  // empty cells so the recovery copy survives a JSON backup round trip.
+  let filledCells = false;
+  for (const revision of workspace.revisions) {
+    let changed = false;
+    for (const record of revision.records) {
+      if (record.metadata && Object.values(record.metadata).some((cell) => cell === undefined)) {
+        record.metadata = parseMetadata(record.metadata);
+        changed = true;
+      }
+    }
+    if (!changed) continue;
+    filledCells = true;
+    const { records, config, archiveSchemas, archiveUnits } = revision;
+    revision.digest = archiveSchemas && archiveUnits
+      ? await revisionStateDigest(records, config, archiveSchemas, archiveUnits)
+      : await digestValue({ records, config });
+  }
+  // Reserve space for both the copy's provenance and its eventual admission.
+  // Never make an ephemeral recovery event the only predecessor reference.
+  if (workspace.audit.length >= MAX_AUDIT_EVENTS - 1) {
+    workspace = await startSuccessorAudit(workspace, "Start unverified slot recovery", workspace.audit.at(-1)!.hash);
+  }
+  const action = `Review unverified legacy slot ${slot}${filledCells ? " · filled absent metadata cells" : ""}`;
+  return recordWorkspaceAction(workspace, action, `legacy-slot-json-sha256:${digest}`);
+}
+
+async function checkedWorkspaceStructure(value: unknown): Promise<Workspace> {
   inspectJson(value, 0);
   const root = asObject(value, "Saved workspace must be an object.");
   exactKeys(root, ["schema", "version", "name", "createdAt", "updatedAt", "activeRevisionId", "revisions", "incidents", "changeLinks", "evidenceAuthority", "evidenceApplications", "audit"]);
@@ -1879,11 +1968,7 @@ export async function validateWorkspaceSnapshot(value: unknown): Promise<Workspa
     if (index === 0 ? previousHash !== "GENESIS" : !/^[a-f0-9]{64}$/.test(previousHash)) throw new Error("Previous audit hash is invalid.");
     if (!/^[a-f0-9]{64}$/.test(readString(event.hash, 64, "audit hash"))) throw new Error("Audit hash is invalid.");
   });
-  if (!(root.audit.at(-1) as Record<string, unknown>).stateDigest) throw new Error("The latest audit event must bind the saved workspace state.");
-
-  const workspace = structuredClone(value) as Workspace;
-  if (!(await verifyAudit(workspace))) throw new Error("Saved workspace audit chain is invalid.");
-  return workspace;
+  return structuredClone(value) as Workspace;
 }
 
 function validateStoredArchiveState(schemaValue: unknown, unitValue: unknown): void {
@@ -2815,7 +2900,7 @@ function parseMarcXml(document: Document, label: string, digest: string): Catalo
     if (leaders[0].hasAttribute("xml:space") && leaders[0].getAttribute("xml:space") !== "preserve") throw new Error(`MARC record ${index + 1} leader has invalid xml:space.`);
     const fields = directElements(record, MARCXML_NS, "datafield");
     const subfields = fields.flatMap((field) => directElements(field, MARCXML_NS, "subfield"));
-    if (fields.length > 256 || subfields.length > 1024) throw new Error(`MARC record ${index + 1} exceeds field limits.`);
+    if (fields.length > 512 || subfields.length > 1024) throw new Error(`MARC record ${index + 1} exceeds field limits.`);
     const controlFields = directElements(record, MARCXML_NS, "controlfield");
     for (const field of controlFields) {
       assertOnlyXmlAttributes(field, ["id", "tag", "xml:space"]);

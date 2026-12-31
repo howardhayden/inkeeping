@@ -56,7 +56,13 @@ The only network request required by the application is acquisition of its stati
 | `app/xml-safety.ts` | Allocation-bounded pre-DOM structural scan; declaration/DTD/PI and depth/element limits |
 | `app/archival-schemas.ts` | Ten record types, sixteen field kinds, schema/hierarchy validation, EAD and management-software crosswalks |
 | `app/service-register.ts` | Eight service areas, sixteen register definitions, validation, JSON, and long-form CSV |
-| `app/record-formats.ts` | Ten catalog serializers and explicit formatting rules |
+| `app/metadata-conversion.ts` and `app/metadata-converter.tsx` | In-memory format detection, selection, preview and download from one file |
+| `app/discovery-preview.tsx` | In-memory reader projection and search over records eligible for display |
+| `app/legacy-conversion.ts` | Closed earlier file profiles that yield a conversion without workspace admission |
+| `app/legacy-slots.ts`, `app/backup-successor.ts` | Explicit old slot review and linked recovery from full backup ledgers |
+| `app/report-markdown.ts` | Markdown handoffs built from shared staff and public report data |
+| `app/working-files.ts` | Catalog, archive and service working copies, operational drafts and redacted staff notice |
+| `app/record-formats.ts` | Eleven catalog serializers and explicit formatting rules |
 | `app/public-url.ts` | Shared public-HTTPS policy without network resolution |
 | `app/continuity-anchor.ts` | Exact local continuity checkpoints, consecutive-history extension, and unsigned diagnostic exact-state receipts |
 | `app/external-continuity.ts` | P-256 signed witness DTOs, bounded chain topology, pinned trust-policy terminals, key status, and exact-checkpoint verification |
@@ -168,7 +174,15 @@ next event previous hash
 
 Verification detects mismatched event hashes, broken links, sequence errors, revision digests, and a latest event that does not bind current state. A matching local continuity anchor additionally detects a regenerated saved payload while that separate checkpoint remains unchanged. A signed witness sequence under an exactly pinned policy can bind that checkpoint outside the browser-local hash graph, but it does not make the underlying audit events signed or establish source truth, completeness, policy custody, signer authority, or trusted time. An actor who controls every browser-local store can still replace local state; whether that replacement can obtain a valid signature under the institution's current pinned policy is an external governance question.
 
+## Local conversion and working files
+
+The converter parses one file with the catalog or archive reader, or uses the review already on screen. It serializes the chosen selection once, shows a bounded preview and offers the same bytes for download. The converter has no workspace dependency. Closing it leaves the existing draft or review in place. It creates no evidence decision, storage write or audit event.
+
+Working downloads use the applied session. The working freshness check validates the snapshot, refuses competing edits, stale saved copies and quarantined storage, and repeats session and file checks before browser activation. It accepts unsaved work and unverified sources. Staff notice drafts use the same limited service vocabulary as public notices and label the result for staff review.
+
 ## Outward-artifact freshness sequence
+
+Verified exports and public notices follow this sequence.
 
 ```text
 operator requests artifact
@@ -186,7 +200,7 @@ construct immutable file + repeat state/artifact/external checks
 readonly manifest/generation/anchor fence + synchronous activation
 ```
 
-Catalog batch and per-record exports, archive exports, service exports, operational documents, and Public Notices use this authoritative lease. Storage failure, recovery fallback, identity disagreement, token drift, state mismatch, anything short of a signed-chain `trusted-match` under the exact current separately obtained policy digest, or active unverified/unattributed evidence stops before activation. An unsigned local receipt remains diagnostic. React state alone is insufficient. The Technical Report is intentionally diagnostic: it renders the open session while the UI supplies a live `current`, `stale`, `unsaved-changes`, or `not-saved` classification. Current-session and conflict-recovery backups are also explicit preservation paths rather than authoritative derivatives.
+Verified catalog, archive, service and document exports and Public Notices use this authoritative lease. Storage failure, recovery fallback, identity disagreement, token drift, state mismatch, anything short of a signed-chain `trusted-match` under the exact current separately obtained policy digest, or active unverified/unattributed evidence stops before activation. An unsigned local receipt remains diagnostic. React state alone is insufficient. The Technical Report is intentionally diagnostic: it renders the open session while the UI supplies a live `current`, `stale`, `unsaved-changes`, or `not-saved` classification. Current-session and conflict-recovery backups are also explicit preservation paths rather than authoritative derivatives.
 
 The lease is single-use. After the repeated checks, `activateAgainstLocalWorkspace` accepts only the exact digest-bound `File` and its open/download disposition, then opens one readonly IndexedDB transaction across the manifest, generation, and anchor stores. Exact token, generation, payload, complete workspace, and complete anchor comparisons precede the synchronous browser activation request while that snapshot remains held. Earlier writes are visible and later writes to those stores queue until the request returns. The fence does not prove that the browser or operating system saved/opened the file, prevent a later commit, give the file a continuing freshness signal, or establish institutional approval, evidence truth, or policy custody.
 

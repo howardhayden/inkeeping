@@ -31,11 +31,19 @@
 }
 
 :root {
+  --settle: cubic-bezier(.22, 1, .36, 1);
+  --frost: blur(5px);
+  --frost-time: 500ms;
+  --unfold-time: 280ms;
+  --turn-time: 240ms;
+  --disclosure-time: 300ms;
+  --trace-time: 160ms;
   --book: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --mark: #194c33;
   --stem: #757f75;
   --search-depth: 0 6px 6px -7px rgb(43 39 27 / 58%);
   --paper: #fff;
+  --dialog-paper: rgb(255 255 255 / 94%);
   --canvas: #fcfbf7;
   --surface: #f2f1ea;
   --ink: #222922;
@@ -563,3 +571,5 @@ fieldset input[type=checkbox], .checkbox-field input { width: auto; min-height: 
   .notice-bar, .workspace-stale { max-block-size: 20dvh; overflow: auto; }
   .main-area { padding-block-start: .75rem; }
 }
+
+@media (prefers-reduced-transparency: reduce) { :root { --dialog-paper: var(--paper); } }

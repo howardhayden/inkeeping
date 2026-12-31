@@ -204,8 +204,16 @@ export function useValueTrace() {
           event.stopPropagation();
           return;
         }
-        picker.setAttribute("data-navigating", "");
+        // Escape mid-reveal should reverse from this frame. Only unclip
+        // for actual option movement or native typeahead.
         if (event.key === "Escape" || event.key === "Enter") event.stopPropagation();
+        else if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.nativeEvent.isComposing &&
+          ((event.key.length === 1 && event.key !== " ") || /^(Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown)$/.test(event.key))) {
+          picker.setAttribute("data-navigating", "");
+        }
+      } else {
+        // A keyboard reopen has no pointerdown to clear the last option move.
+        picker?.removeAttribute("data-navigating");
       }
     },
     onInputCapture(event: React.FormEvent) { line(event.target); },

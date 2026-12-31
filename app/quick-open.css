@@ -14,9 +14,7 @@
   overscroll-behavior: contain;
 }
 .quick-open[open] { display: flex; flex-direction: column; }
-.quick-open::backdrop { background: #1d2f2329; }
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
-  .quick-open::backdrop { backdrop-filter: blur(3px); }
   .quick-open { background: #fcfbf7fa; }
 }
 .quick-field {

@@ -44,7 +44,7 @@ details > summary::before {
 }
 details[open] > summary::before { transform: none; }
 @media (prefers-reduced-motion: no-preference) {
-  summary::before { transition: transform .16s ease; }
+  summary::before { transition: transform var(--turn-time) var(--settle); }
 }
 .edit-actions {
   display: flex;
@@ -213,10 +213,6 @@ details[open] > summary::before { transform: none; }
   .changes-grid .revision-list { padding-top: .5rem; }
   .changes-grid .link-form { scroll-margin-top: 5rem; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .inspector-content, .inspector-body > form, .link-editor { animation: read-in .15s ease-out; }
-}
-
 /* Choosing or dropping only stages a review. The disposition stays explicit. */
 .main-area[data-drop], .import-source[data-drop] {
   outline: 2px solid var(--green);

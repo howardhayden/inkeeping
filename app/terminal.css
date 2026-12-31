@@ -189,7 +189,7 @@ button:where(:not([class]),.secondary-button,.danger-button,.text-button):enable
     position: relative;
     min-height: 2.75rem;
     padding: .76rem 1.5rem .74rem 2.5rem;
-    background: #fffefbf5;
+    background: var(--dialog-paper);
     border-radius: 3px;
     font: 400 .83rem/1.5 var(--mono);
     color: var(--ink);
@@ -214,33 +214,32 @@ button:where(:not([class]),.secondary-button,.danger-button,.text-button):enable
     text-underline-offset: .28em;
     outline: none;
   }
-  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
-    .app-shell select::picker(select) { backdrop-filter: blur(5px); }
-    /* Keep the trigger in focus while the rows behind the menu recede. */
-    :is(.record-browser,.service-index):has(select:open) :is(.service-record-list,.record-list),
-    :is(form,.editor-fields,.property-group,.more-values):has(select:open)
-      > :not(select,:has(select:open),.sr-only) { filter: blur(3px); }
-    @media (prefers-reduced-motion: no-preference) {
-      :is(.service-record-list,.record-list,.property-row,.property-group,.edit-actions,.more-values) {
-        transition: filter .22s ease;
-      }
-    }
+  /* Keep the trigger and rows sharp. A single backdrop blurs the gaps
+     instead of promoting and repainting every sibling in the open form. */
+  @media (forced-colors: none) {
+    .app-shell select::picker(select) { backdrop-filter: var(--frost); }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .app-shell select::picker(select) { backdrop-filter: none; background: var(--canvas); }
   }
   @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-    .app-shell select::picker-icon { transition: transform .21s cubic-bezier(.22,1,.36,1); }
+    .app-shell select::picker-icon { transition: transform var(--turn-time) var(--settle); }
+    .app-shell select option {
+      transition: background-color var(--trace-time), color var(--trace-time);
+    }
     /* Reveal the menu without moving the text. Release hit testing as
        soon as the native picker closes, even if it is still visible. */
     @supports (transition-behavior: allow-discrete) {
       .app-shell select::picker(select) {
         clip-path: inset(0 0 100%);
         pointer-events: none;
-        transition: clip-path .18s cubic-bezier(.3,0,.4,1),
-          display .18s allow-discrete, overlay .18s allow-discrete;
+        transition: clip-path var(--unfold-time) var(--settle),
+          display var(--unfold-time) allow-discrete, overlay var(--unfold-time) allow-discrete;
       }
       .app-shell select:open::picker(select) {
-        clip-path: inset(-2rem);
+        clip-path: inset(0);
         pointer-events: auto;
-        transition: clip-path .24s cubic-bezier(.22,1,.36,1);
+        transition: clip-path var(--unfold-time) var(--settle);
       }
       @starting-style {
         .app-shell select:open::picker(select) { clip-path: inset(0 0 100%); }
@@ -256,15 +255,17 @@ button:where(:not([class]),.secondary-button,.danger-button,.text-button):enable
           position-anchor: --choice;
           display: block;
           visibility: hidden;
-          transition: clip-path .18s cubic-bezier(.3,0,.4,1), visibility 0s linear .18s;
+          transition: clip-path var(--unfold-time) var(--settle), visibility 0s linear var(--unfold-time);
         }
         .app-shell select:open::picker(select) {
           visibility: visible;
-          transition: clip-path .24s cubic-bezier(.22,1,.36,1);
+          transition: clip-path var(--unfold-time) var(--settle);
         }
       }
-      /* Immediately reveal the highlighted item on keyboard traversal. */
-      .app-shell select:open[data-navigating]::picker(select) { transition: none; }
+      /* Show the key-selected option before it can receive another key.
+         If the operator opens a second menu, retire the first immediately. */
+      .app-shell select:open[data-navigating]::picker(select),
+      .app-shell:has(select:open) select:not(:open)::picker(select) { transition: none; }
     }
   }
 }
@@ -286,10 +287,12 @@ button:where(:not([class]),.secondary-button,.danger-button,.text-button):enable
 .app-shell select option:last-child::before, .quick-list [role=option]:last-child::before { height: calc(1.75rem + 1px); }
 .app-shell select:not([data-navigating]) option:has(~ option:hover)::before,
 .app-shell select:is([data-navigating],:not(:has(option:hover))) option:has(~ option:focus)::before,
-.quick-list [role=option]:has(~ [aria-selected=true])::before { color: var(--mark); }
+.quick-list:not(:has([data-preview])) [role=option]:has(~ [aria-selected=true])::before,
+.quick-list [role=option]:has(~ [data-preview])::before { color: var(--mark); }
 .app-shell select:not([data-navigating]) option:hover:enabled::before,
 .app-shell select:is([data-navigating],:not(:has(option:hover))) option:focus:enabled::before,
-.quick-list [aria-selected=true]::before {
+.quick-list:not(:has([data-preview])) [aria-selected=true]::before,
+.quick-list [data-preview]::before {
   color: var(--mark);
   filter: drop-shadow(.7px 0 currentColor);
 }
@@ -306,19 +309,40 @@ button:where(:not([class]),.secondary-button,.danger-button,.text-button):enable
 }
 .app-shell select:not([data-navigating]) option:enabled:hover::after,
 .app-shell select:is([data-navigating],:not(:has(option:hover))) option:focus::after,
-.quick-list [aria-selected=true] > span > bdi::after { opacity: 1; }
+.quick-list:not(:has([data-preview])) [aria-selected=true] > span > bdi::after,
+.quick-list [data-preview] > span > bdi::after { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   button:where(:not([class]),.secondary-button,.danger-button,.text-button):enabled:is(:hover,:focus-visible)::after,
   .app-shell select:not([data-navigating]) option:enabled:hover::after,
   .app-shell select:is([data-navigating],:not(:has(option:hover))) option:focus::after,
-  .quick-list [aria-selected=true] > span > bdi::after {
+  .quick-list:not(:has([data-preview])) [aria-selected=true] > span > bdi::after,
+  .quick-list [data-preview] > span > bdi::after {
     animation: cell-blink 1.05s steps(1,end) 4, cell-ink .4s steps(20,end) 10;
   }
-  .app-shell select option::before, .quick-list [role=option]::before { transition: color .16s, filter .16s; }
+  .app-shell select option::before, .quick-list [role=option]::before {
+    transition: color var(--trace-time), filter var(--trace-time);
+  }
+  /* Draw the short horizontal joints in order without shifting any labels. */
+  .app-shell select:open:not([data-navigating]) option::before {
+    animation: draw-joint 120ms ease-out var(--read-delay, 0ms) backwards;
+  }
+  .app-shell select option:nth-child(2) { --read-delay: 50ms; }
+  .app-shell select option:nth-child(3) { --read-delay: 100ms; }
+  .app-shell select option:nth-child(4) { --read-delay: 150ms; }
+  .app-shell select option:nth-child(5) { --read-delay: 200ms; }
+  .app-shell select option:nth-child(n+6) { --read-delay: 250ms; }
+  @keyframes draw-joint {
+    from { background-size: 1px 1px, 1px 100%; }
+    to { background-size: 100% 1px, 1px 100%; }
+  }
 }
 /* Animate the native content box, leaving the summary's focus ring in
    place. A direct jump to a field must always reveal it in the same frame. */
 @media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  /* Account for the outer spacing of older disclosure rows too. */
+  .case-disclosure > summary, .reports-view .local-workspace-manager > details {
+    transition: padding-bottom var(--disclosure-time) var(--settle);
+  }
   @supports selector(details::details-content) and (interpolate-size: allow-keywords) and (transition-behavior: allow-discrete) {
     .app-shell details::details-content {
       interpolate-size: allow-keywords;
@@ -326,16 +350,16 @@ button:where(:not([class]),.secondary-button,.danger-button,.text-button):enable
       block-size: 0;
       overflow: clip;
       pointer-events: none;
-      transition: block-size .2s cubic-bezier(.22,1,.36,1),
-        content-visibility .2s allow-discrete, display .2s allow-discrete;
+      transition: block-size var(--disclosure-time) var(--settle),
+        content-visibility var(--disclosure-time) allow-discrete, display var(--disclosure-time) allow-discrete;
     }
     .app-shell details[open]::details-content {
       display: block;
       block-size: auto;
       overflow: visible;
       pointer-events: auto;
-      transition: block-size .24s cubic-bezier(.22,1,.36,1),
-        overflow 0s .24s allow-discrete;
+      transition: block-size var(--disclosure-time) var(--settle),
+        overflow 0s var(--disclosure-time) allow-discrete;
     }
     @starting-style {
       .app-shell details[open]::details-content { block-size: 0; overflow: clip; }

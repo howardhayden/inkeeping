@@ -46,6 +46,8 @@ The application is designed for legitimate work. It is not a game, role-play env
 9. Save, reopen, duplicate, rename, recover, or delete named browser-local workspaces.
 10. Produce diagnostic Technical Reports, plaintext workspace backups, unsigned continuity receipts, signed-witness requests, recovery-transition reviews, and interoperability evidence records with explicit limits; produce ordinary lossless packages, receiving-system crosswalks, operational Markdown, service exports, and Public Notices only through the named-save, signed-continuity, evidence, integrity, and final activation gates.
 
+11. Convert one local catalog or archival file without applying it to a workspace. Download unverified working copies of applied records or generate staff drafts without creating a verified save.
+
 ## Non-goals
 
 IN KEEPING does not:

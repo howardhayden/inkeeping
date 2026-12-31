@@ -1,4 +1,6 @@
 import { apple, correctionField, plainKey, revealControl } from "./keyboard";
+import { DialogPresence } from "./dialog-presence";
+import { frostTime, usePageTurn, useReadingChange } from "./reading-motion";
 import { useValueTrace } from "./inline-value";
 import { useDialogDismiss } from "./dialog-dismiss";
 import {
@@ -24,7 +26,7 @@ export const viewJumps: Jump[] = views.map((item, i) => ({ ...item, kind: "view"
 
 // Only entries made during this run belong to the window. A toolbar Back on
 // launch must never navigate to an unrelated page in the browser's history.
-type Trail = { pages: View[]; index: number };
+type Trail = { pages: View[]; index: number; departing?: View; direct?: boolean };
 const locationView = () => {
   const query = new URLSearchParams(location.search).get("view");
   return views.find(item => item.id === query)?.id ?? "overview";
@@ -34,7 +36,14 @@ export function useViewTrail(confirmLeave: () => boolean, pendingRef: RefObject<
   const [owner] = useState(() => crypto.randomUUID());
   const [trail, setTrail] = useState<Trail>(() => ({ pages: [locationView()], index: 0 }));
   const { pages, index } = trail;
-  const view = pages[index];
+  const selected = pages[index];
+  const view = trail.departing ?? selected;
+  const turning = view !== selected;
+  const arrive = useCallback(() => {
+    setTrail(current => current.departing ? { pages: current.pages, index: current.index } : current);
+  }, []);
+  usePageTurn(turning, arrive);
+  useReadingChange(view, "#main", trail.direct === true);
   const positions = useRef(new Map<View, { offsets: number[]; reading: boolean }>());
   const traversing = useRef(false);
   const remember = useCallback(() => {
@@ -52,8 +61,12 @@ export function useViewTrail(confirmLeave: () => boolean, pendingRef: RefObject<
       if (pane) pane.scrollTop = saved?.offsets[i] ?? 0;
     });
   }
-  useEffect(() => {
-    history.replaceState({ owner, index }, "");
+  // Only brand the initial entry. A later effect can otherwise overwrite
+  // the next destination when two Back events arrive in adjacent frames.
+  useLayoutEffect(() => {
+    history.replaceState({ owner, index: 0 }, "");
+  }, [owner]);
+  useLayoutEffect(() => {
     function readView(event: PopStateEvent) {
       traversing.current = false;
       const destination = event.state?.owner === owner ? event.state.index : -1;
@@ -73,21 +86,26 @@ export function useViewTrail(confirmLeave: () => boolean, pendingRef: RefObject<
       }
       remember();
       pendingRef.current = locationView() === "overview" && origin ? origin : "main";
-      setTrail(known ? { pages, index: destination } : { pages: [locationView()], index: 0 });
+      const departing = frostTime() && locationView() !== view ? view : undefined;
+      setTrail(known ? { pages, index: destination, departing } : { pages: [locationView()], index: 0, departing });
     }
     addEventListener("popstate", readView);
     return () => removeEventListener("popstate", readView);
   }, [confirmLeave, index, origin, owner, pages, pendingRef, remember, view]);
 
-  function changeView(next: View, focus = "main") {
-    if (next === view) return true;
+  function changeView(next: View, focus = "main", turn = false) {
+    if (next === selected) {
+      if (turning) arrive();
+      return true;
+    }
     if (!confirmLeave()) return false;
     remember();
     pendingRef.current = focus;
     const url = new URL(location.href);
     url.searchParams.set("view", next);
     history.pushState({ owner, index: index + 1 }, "", url);
-    setTrail({ pages: [...pages.slice(0, index + 1), next], index: index + 1 });
+    const departing = turn && view !== next && frostTime() ? view : undefined;
+    setTrail({ pages: [...pages.slice(0, index + 1), next], index: index + 1, departing, direct: !turn });
     return true;
   }
   function travel(delta: number) {
@@ -95,7 +113,7 @@ export function useViewTrail(confirmLeave: () => boolean, pendingRef: RefObject<
     traversing.current = true;
     history.go(delta);
   }
-  return { view, changeView, restore, forget: () => positions.current.clear(), travel, previous: pages[index - 1], next: pages[index + 1] };
+  return { view, selected, turning, changeView, restore, forget: () => positions.current.clear(), travel, previous: pages[index - 1], next: pages[index + 1] };
 }
 
 // Both an assistive activation and our own arrow preview may be zero-detail
@@ -196,14 +214,14 @@ export function ListDivider({ name }: { name: string }) {
 }
 
 const narrow = matchMedia("(max-width: 1079px)");
-export function WorkspaceWindow({ children, status, allowPreview, identity, trail, onVisit, onJump, onWorkspace, onImport, importButton, importOpen }: {
-  status: ReactNode; allowPreview: boolean;
+export function WorkspaceWindow({ children, status, allowPreview, starting, identity, trail, onVisit, onJump, onWorkspace, onImport, importButton, importOpen }: {
+  status: ReactNode; allowPreview: boolean; starting: boolean;
   children: ReactNode; identity: ReactNode; trail: ReturnType<typeof useViewTrail>;
-  onVisit: (view: View) => boolean; onJump: () => void; onWorkspace: () => void; onImport: () => void;
+  onVisit: (view: View, turn: boolean) => boolean; onJump: () => void; onWorkspace: () => void; onImport: () => void;
   importButton: RefObject<HTMLButtonElement | null>; importOpen: boolean;
 }) {
   const trace = useValueTrace();
-  const { view, previous, next, travel } = trail;
+  const { selected: view, previous, next, travel } = trail;
   const [guideOpen, setGuideOpen] = useState(false);
   // Keep orientation local to this window. Returning to a view frees the
   // toolbar for the task, with the same instructions always one click away.
@@ -217,11 +235,12 @@ export function WorkspaceWindow({ children, status, allowPreview, identity, trai
   }, [view]);
   const [compact, setCompact] = useState(() => narrow.matches);
   const [percent, setPercent] = useState(33);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
   const [open, setOpen] = useState(false);
   const drawer = useRef<HTMLDialogElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const source = useRef<HTMLElement>(null);
+  const nextFocus = useRef<"save" | "navigation" | null>(null);
   const expanded = compact ? open : !collapsed;
   const title = views.find(item => item.id === view)!.label;
   function close() {
@@ -235,8 +254,16 @@ export function WorkspaceWindow({ children, status, allowPreview, identity, trai
     setSlide(animate);
     toggle.current?.focus({ preventScroll: true });
     if (compact) setOpen(true);
-    else setCollapsed(value => !value);
+    else {
+      if (collapsed && !animate) nextFocus.current = "navigation";
+      setCollapsed(value => !value);
+    }
   }
+  useLayoutEffect(() => {
+    if (nextFocus.current === "save") document.querySelector<HTMLButtonElement>(".save-status")?.focus();
+    if (nextFocus.current === "navigation") source.current?.querySelector<HTMLButtonElement>("[aria-current]")?.focus();
+    nextFocus.current = null;
+  }, [collapsed, compact]);
   useLayoutEffect(() => {
     const sheet = drawer.current;
     if (!sheet || !open) return;
@@ -246,6 +273,7 @@ export function WorkspaceWindow({ children, status, allowPreview, identity, trai
   }, [open, compact]);
   useEffect(() => {
     function onResize() {
+      if (document.activeElement?.matches(".save-status")) nextFocus.current = "save";
       const shouldFocus = drawer.current?.open || source.current?.contains(document.activeElement);
       drawer.current?.close();
       if (shouldFocus) toggle.current?.focus();
@@ -298,9 +326,9 @@ export function WorkspaceWindow({ children, status, allowPreview, identity, trai
       {views.map((item, index) =>
         <button key={item.id} type="button" className={view === item.id ? "view-item active" : "view-item"}
           aria-current={view === item.id ? "page" : undefined}
-          onClick={() => {
+          onClick={event => {
             if (compact && view === item.id) drawer.current?.close();
-            if (onVisit(item.id) && compact) {
+            if (onVisit(item.id, event.detail > 0 && !compact) && compact) {
               drawer.current?.close();
               setOpen(false);
             }
@@ -317,15 +345,21 @@ export function WorkspaceWindow({ children, status, allowPreview, identity, trai
     }}>Skip to main content</a>
     <span className="sr-only" role="status" aria-atomic="true" id="field-feedback" />
     <span hidden id="list-return-help">Press Left Arrow here to return to the list.</span>
-    {compact ? <dialog ref={drawer} className="app-sidebar" aria-label="Workspace menu" {...drawerEvents}>
+    {compact ? <DialogPresence>{open && <dialog ref={drawer} className="app-sidebar" aria-label="Workspace menu" {...drawerEvents}>
       <button type="button" className="chain-action close-sidebar" aria-label="Close workspace menu" onClick={close}>Close</button>
       {sidebar}
-    </dialog> : <aside className="app-sidebar" data-slide={slide} inert={collapsed}>{sidebar}</aside>}
+    </dialog>}</DialogPresence> : <aside className="app-sidebar" data-slide={slide} inert={collapsed}
+      onKeyDown={event => {
+        if (event.key === "Escape" && plainKey(event)) {
+          event.preventDefault();
+          toggleSidebar(false);
+        }
+      }}>{sidebar}</aside>}
     <div className="window-content" style={{ "--list-width": `${percent}%` } as React.CSSProperties}>
       <header className="app-header">
         <button className={`chain-action pane-toggle${compact ? " menu-toggle" : ""}`} ref={toggle} type="button"
           aria-label={compact ? "Workspace menu" : expanded ? "Hide sidebar" : "Show sidebar"}
-          aria-controls="workspace-menu" aria-expanded={expanded} aria-keyshortcuts={apple ? "Meta+Alt+S" : "Control+Alt+S"}
+          aria-controls={!compact || open ? "workspace-menu" : undefined} aria-expanded={expanded} aria-keyshortcuts={apple ? "Meta+Alt+S" : "Control+Alt+S"}
           title={compact ? "Workspace menu" : apple ? "Toggle sidebar (⌥⌘S)" : "Toggle sidebar (Ctrl+Alt+S)"} onClick={event => toggleSidebar(event.detail > 0)}>
           <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 4v16M5 8h1m-1 3h1m-1 3h1"/></svg>
         </button>
@@ -338,7 +372,9 @@ export function WorkspaceWindow({ children, status, allowPreview, identity, trai
           </button>
         </div>
         <div className="window-name">
-          <strong className="window-title">{title}</strong>
+          {starting && view === "overview" && (compact || collapsed)
+            ? <strong className="window-title wordmark">IN KEEPING</strong>
+            : <strong className="window-title">{title}</strong>}
           {(compact || collapsed) && status}
           {!compact && !collapsed && !visited.includes(view) && <span className="view-hint">{guidance[view].hint}</span>}
         </div>
@@ -353,7 +389,7 @@ export function WorkspaceWindow({ children, status, allowPreview, identity, trai
           <span>Find</span><kbd aria-hidden="true" data-key={apple ? "⌘K" : "Ctrl K"} />
         </button>
       </header>
-      {guideOpen && <ViewGuide view={view} title={title} onClose={() => setGuideOpen(false)} />}
+      <DialogPresence>{guideOpen && <ViewGuide view={view} title={title} onClose={() => setGuideOpen(false)} />}</DialogPresence>
       <DividerContext.Provider value={{ percent, setPercent }}>{children}</DividerContext.Provider>
     </div>
   </div>;

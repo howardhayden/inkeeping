@@ -5,7 +5,7 @@ import {
   HEALTH, STAGES, STAGE_NAME, ZONES, changeTiming, describePath, incidentTimeline, orderedLinks, revisionDelta, upstreamPath,
   type ChangeLink, type Diagnostics, type Stage,
 } from "./system-chain.ts";
-import type { Incident, Revision } from "./lab-core.ts";
+import { checkRecords, type Incident, type Revision } from "./lab-core.ts";
 
 export function formatTime(time: string) {
   return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "medium" }).format(new Date(time));
@@ -34,13 +34,15 @@ function stageSummary(row: Diagnostics[Stage]) {
   ].join(" · ");
 }
 
-export function SystemChain({ revision, data, selected, onSelect, onChange, paused, onPause, welcome }: {
+export function SystemChain({ revision, counts, data, selected, onSelect, onChange, paused, onPause, welcome }: {
   revision: Revision;
+  counts: { findings: number; errors: number; incidents: number };
   welcome: boolean;
   paused: boolean; onPause: (paused: boolean) => void;
   data: Diagnostics; selected: Stage | null; onSelect: (stage: Stage | null, touch?: boolean) => void; onChange: (revision: Revision) => void;
 }) {
   const [preview, setPreview] = useState<Stage | null>(null);
+  const [check, setCheck] = useState<{ revision: Revision; message: string }>();
   const shown = preview ?? selected;
   const row = shown && data[shown];
   const peeking = Boolean(preview && preview !== selected);
@@ -64,13 +66,12 @@ export function SystemChain({ revision, data, selected, onSelect, onChange, paus
           if (selected) onSelect(null);
         }
       }}>
-      <header className="chain-heading">
-        <h2 id="chain-heading">{welcome ? "Stages" : "System chain"}</h2>
+      {!welcome && <header className="chain-heading">
+        <p className="chain-scope">Filter by stage · No live monitoring</p>
         {canPulse && <button type="button" className="chain-action flow-toggle" onClick={() => onPause(!paused)}>
           {paused ? "Resume flow" : "Pause flow"}
         </button>}
-      </header>
-      {!welcome && <p className="chain-scope">Filter by stage · No live monitoring</p>}
+      </header>}
       <div className="chain-map" onPointerLeave={() => {
         const focused = document.activeElement;
         const keyboardStage = STAGES.find((stage) => focused?.id === `node-${stage}` && focused.matches(":focus-visible"));
@@ -158,8 +159,17 @@ export function SystemChain({ revision, data, selected, onSelect, onChange, paus
         <summary>Workspace details</summary>
         <div className="summary-line">
           <span>{revision.records.length} catalog records</span><span>{revision.serviceRecords?.length ?? 0} service records</span><span>{revision.archiveUnits?.length ?? 0} archival units</span>
+          <span>{counts.findings} findings</span><span>{counts.errors} metadata {counts.errors === 1 ? "error" : "errors"}</span>
+          <span>{counts.incidents} open {counts.incidents === 1 ? "incident" : "incidents"}</span>
         </div>
-        <p>Each pair covers one part of the route from ingestion through access to delivery. A break marks an error or a high-severity incident. Review means another issue is open. Warnings also hold exports.</p>
+        {revision.records.length > 0 && <div className="edit-actions">
+          <button type="button" className="chain-action" onClick={() => {
+            const findings = checkRecords(revision.records);
+            setCheck({ revision, message: `Checked ${revision.records.length} catalog ${revision.records.length === 1 ? "record" : "records"} at ${new Date().toLocaleTimeString()}. ${findings.length} ${findings.length === 1 ? "finding" : "findings"}.` });
+          }}>Run checks</button>
+          <span role="status">{check?.revision === revision && check.message}</span>
+        </div>}
+        <p>Each pair covers one part of the route from ingestion through access to delivery. A break marks an error or a high-severity incident. Review means another issue is open. Warnings also hold verified exports.</p>
         <p>Choose a stage to filter the list. Select it again or press Escape to clear it. Movement illustrates the route through this copy. Live services are never contacted.</p>
         {first && <button type="button" className="chain-action start-triage" onClick={(event) => {
           const guide = event.currentTarget.closest("details");

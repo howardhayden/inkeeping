@@ -2,13 +2,17 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { engine, origin, start } from "./fixture.mjs";
+import { engine, openNavigation, origin, start } from "./fixture.mjs";
 
 const current = (page) => page.evaluate(() => document.activeElement.id);
 const click = (page, name) => page.getByRole("button", { name, exact: true }).click();
 const nav = async (page, number) => {
-  if (await page.locator(".menu-toggle").isVisible()) await click(page, "Workspace menu");
-  await page.locator(".primary-nav button").nth(number - 1).click();
+  await openNavigation(page);
+  const item = page.locator(".primary-nav button").nth(number - 1);
+  await item.click();
+  // Wait for the live reader before inspecting the result. A declined
+  // discard leaves the old reader active immediately.
+  await page.locator("main:not([inert])").waitFor();
 };
 const text = (page, selector) => page.locator(selector).innerText();
 const sample = async (page) => {
@@ -16,9 +20,20 @@ const sample = async (page) => {
   await click(page, "Sample data");
   await page.locator("#open-ACL-01").waitFor();
 };
+const openChain = async (page) => {
+  const chain = page.locator(".chain-disclosure");
+  assert.equal(await chain.getAttribute("open"), null);
+  await chain.locator(":scope > summary").click();
+  await chain.locator("#node-source").waitFor();
+};
+const sampleWithChain = async (page) => {
+  await sample(page);
+  await openChain(page);
+};
 
 test("hover, focus, filters, exact destinations, Back and draft cancellation", async (t) => {
   const p = await start(t);
+  await openChain(p);
   assert.equal(await p.locator("[data-health=empty]").count(), 6);
   assert.equal(await p.locator(".edge-pulse").count(), 0);
   const [picker] = await Promise.all([p.waitForEvent("filechooser"), click(p, "Import a file")]);
@@ -31,7 +46,7 @@ test("hover, focus, filters, exact destinations, Back and draft cancellation", a
   assert.equal(await current(p), "import-title");
   await p.keyboard.press("Escape");
   assert.equal(await p.evaluate(() => document.activeElement.textContent.trim()), "Import");
-  await sample(p);
+  await sampleWithChain(p);
   assert.equal(await p.locator(".plain-row").count(), 5);
   assert.equal(await p.locator('.queue-switch [aria-pressed="true"]').getAttribute("data-scope"), "blocking");
   assert.equal(await p.locator(".plain-row[data-blocked=true]").count(), 5);
@@ -86,7 +101,7 @@ test("hover, focus, filters, exact destinations, Back and draft cancellation", a
 
 test("previews identify rows, filters stay put and keyboard navigation remembers the result", async (t) => {
   const p = await start(t, { reducedMotion: "reduce" });
-  await sample(p);
+  await sampleWithChain(p);
   const layout = () => p.locator(".queue-switch button").evaluateAll(items => items.map(item => {
     const { x, y, width, height } = item.getBoundingClientRect();
     return [item.dataset.scope, x, y, width, height];
@@ -137,6 +152,7 @@ test("previews identify rows, filters stay put and keyboard navigation remembers
 test("touch selection keeps the chosen stage and first match in view when both fit", async (t) => {
   const p = await start(t, { hasTouch: true, reducedMotion: "reduce", viewport: { width: 390, height: 690 } });
   await p.getByRole("button", { name: "Explore sample data" }).tap();
+  await p.locator(".overview .chain-disclosure > summary").tap();
   const stage = p.locator("#node-auth");
   await stage.tap();
   await p.locator('#node-auth[aria-pressed="true"]').waitFor();
@@ -149,7 +165,7 @@ test("touch selection keeps the chosen stage and first match in view when both f
 
 test("paths pulse, stall, settle and reverse on the actual controls", async (t) => {
   const p = await start(t);
-  await sample(p);
+  await sampleWithChain(p);
   assert.equal(await p.locator(".route .route-mark.blocked").count(), 3);
   assert.equal(await p.locator(".chain-node svg, .plain-row svg, .route circle").count(), 0);
   assert.deepEqual(await p.locator(".station").allTextContents(), ["Blocked", "Review", "Blocked", "Review", "Blocked", "Review"]);
@@ -214,7 +230,7 @@ test("paths pulse, stall, settle and reverse on the actual controls", async (t) 
 
 test("revision → incident → technical timeline survives save, reload and unlink", async (t) => {
   const p = await start(t);
-  await sample(p);
+  await sampleWithChain(p);
   await nav(p, 6);
   const nextPrefix = "https://route.example.org/login?url=";
   await p.getByLabel("Proxy prefix").fill(nextPrefix);
@@ -303,7 +319,7 @@ test("revision → incident → technical timeline survives save, reload and unl
 
 test("narrow layout, constrained height, forced colors and touch keep all controls reachable", async (t) => {
   const p = await start(t, { hasTouch: true });
-  await sample(p);
+  await sampleWithChain(p);
   for (const width of [320, 390, 519, 521, 680, 681, 920, 921, 935, 937, 960, 1000, 1024, 1151, 1440]) {
     await p.setViewportSize({ width, height: width === 320 ? 256 : 810 });
     const layout = await p.locator(".chain-node").evaluateAll((items) => items.map((node) => {
@@ -347,7 +363,7 @@ test("narrow layout, constrained height, forced colors and touch keep all contro
 test("guided start, linked records and an explicit pause survive input and view changes", async (t) => {
   const p = await start(t);
   assert.equal(await p.locator(".chain-map").isVisible(), false);
-  await p.locator(".first-route summary").click();
+  await openChain(p);
   await p.locator("#node-normalize").click();
   await p.locator("#node-normalize").evaluate(async node => {
     await new Promise(requestAnimationFrame);
@@ -355,9 +371,10 @@ test("guided start, linked records and an explicit pause survive input and view 
   });
   await click(p, "Explore sample data");
   await p.locator(".queue-tools").waitFor();
+  assert.equal(await current(p), "main");
+  await openChain(p);
   assert.equal(await p.locator(".chain-node[aria-pressed=true], .chain-node[data-downstream=true]").count(), 0);
   assert.equal(await p.locator(".station").evaluateAll(items => items.flatMap(item => item.getAnimations()).length), 0);
-  assert.equal(await current(p), "main");
   await click(p, "Pause flow");
   await p.locator(".chain-key summary").click();
   await click(p, "Show Source issues");
@@ -384,7 +401,7 @@ test("guided start, linked records and an explicit pause survive input and view 
   assert.match(await current(p), /^finding-IDENTIFIER_DUPLICATE:/);
   assert.match(await text(p, ".record-row.selected"), /BIB-004103/);
   await p.goBack();
-  await p.locator("#chain-heading").waitFor();
+  await p.locator(".chain-disclosure[open] #node-source").waitFor();
   assert.equal(await p.locator(".edge-pulse:visible").count(), 0);
   await click(p, "Resume flow");
   await click(p, "Clear filter");
@@ -397,7 +414,7 @@ test("guided start, linked records and an explicit pause survive input and view 
 
 test("a real mapping change reaches exactly the chosen incident and the opted-in staff timeline", async (t) => {
   const p = await start(t);
-  await sample(p);
+  await sampleWithChain(p);
   await nav(p, 3);
   await p.getByRole("button", { name: /Nightly authority reconciliation/ }).click();
   await p.getByLabel(/Mapping version/).fill("authority-map-4");
@@ -528,7 +545,7 @@ test("a real edit from a second tab still raises a conflict and allows a deliber
 
 test("issue kinds, selected stage, empty results and return target stay coherent", async (t) => {
   const p = await start(t);
-  await sample(p);
+  await sampleWithChain(p);
   const scope = (index) => p.locator(`.queue-switch [data-scope="${["all", "finding", "incident"][index]}"]`);
   await scope(1).click();
   assert.equal(await p.locator(".plain-row").count(), 6);
@@ -576,7 +593,10 @@ test("window navigation, history boundaries, split width and selection persist t
   const command = name => p.getByRole("button", { name, exact: true });
   assert.ok(await command("Back").isDisabled());
   const list = p.locator(".view-item");
-  await list.first().focus();
+  assert.equal(await command("Show sidebar").getAttribute("aria-expanded"), "false");
+  assert.ok(await list.first().isHidden());
+  await command("Show sidebar").press("Enter");
+  assert.ok(await list.first().evaluate(el => el === document.activeElement));
   await p.keyboard.press("ArrowDown");
   assert.match(await text(p, ".primary-nav [aria-current]"), /Overview/);
   await p.keyboard.press("Enter");
@@ -684,7 +704,7 @@ test("narrow drawer is modal, restores its opener and yields to the wide sidebar
   assert.ok(await p.locator(".record-row").nth(1).evaluate(el => el === document.activeElement));
   await p.locator(".menu-toggle").tap();
   await p.setViewportSize({ width: 1300, height: 800 });
-  await p.getByRole("button", { name: "Hide sidebar" }).waitFor();
+  await p.getByRole("button", { name: "Show sidebar" }).waitFor();
   assert.equal(await p.getByRole("dialog").count(), 0);
   assert.ok(await p.locator(".pane-toggle").evaluate(el => el === document.activeElement));
 });
@@ -729,7 +749,8 @@ test("file drop stages one review and protects the unfinished decision on Back, 
 
 test("Jost, segmented controls and record correction keep selection, focus and keyboard validation", async t => {
   const p = await start(t);
-  await sample(p);
+  await sampleWithChain(p);
+  await openNavigation(p);
   const scopes = p.locator(".queue-switch button");
   await scopes.nth(1).focus();
   await p.keyboard.press("ArrowRight");
@@ -741,7 +762,8 @@ test("Jost, segmented controls and record correction keep selection, focus and k
   await p.keyboard.press("ArrowRight");
   await p.locator(".record-comparison").waitFor();
   await p.keyboard.press("End");
-  assert.ok(await p.locator(".record-tools button").isDisabled());
+  assert.ok(await p.locator(".record-tools button").isEnabled());
+  assert.ok(await p.locator(".inspector .verified-actions button").isDisabled());
   await click(p, "Edit record");
   const title = p.getByLabel("Title", { exact: true });
   assert.ok(await title.evaluate(el => document.activeElement === el));
@@ -931,7 +953,7 @@ test("inline service Escape restores only the current edit and guarded navigatio
 
 test("Return in inline Creators inserts a line and Escape preserves edits to the title", async t => {
   const p = await start(t);
-  await sample(p);
+  await sampleWithChain(p);
   await p.locator("#node-source").click();
   await p.locator(".plain-row").first().click();
   await click(p, "Edit record");
@@ -952,7 +974,7 @@ test("Return in inline Creators inserts a line and Escape preserves edits to the
 
 test("titles and timeline values open directly, with optional detail and cancellation in place", async t => {
   const p = await start(t, { reducedMotion: "reduce" });
-  await sample(p);
+  await sampleWithChain(p);
   await p.locator("#node-source").click();
   await p.locator(".plain-row").first().click();
   const heading = p.getByRole("button", { name: /^Edit title,/ });
@@ -1093,6 +1115,8 @@ test("first-visit guidance recedes, with the same guide reachable by keyboard an
   assert.match(await text(p, ".first-use"), /subscriptions or preservation/);
   await click(p, "Explore sample data");
   await p.locator(".overview-grid").waitFor();
+  await openNavigation(p);
+  await openChain(p);
   assert.match(await text(p, ".view-hint"), /Findings come from record checks/);
   assert.match(await text(p, ".chain-scope"), /Filter by stage.*No live monitoring/);
   await nav(p, 3);

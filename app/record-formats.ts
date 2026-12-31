@@ -1,7 +1,8 @@
-import { CATALOG_PACKET_SCHEMA, MAX_RECORDS, type CatalogRecord, type RecordFormat } from "./lab-core.ts";
+import { basicCatalogPacket, type CatalogLayout, CATALOG_PACKET_SCHEMA, LAB_SCHEMA, MAX_RECORDS, type CatalogRecord, type RecordFormat } from "./lab-core.ts";
 import { protectSpreadsheetCell } from "./spreadsheet-safety.ts";
+import { escapeXml as xml } from "./xml-safety.ts";
 
-export type ExchangeFormat = "laclab-json" | "dublin-core" | "mods" | "csl-json" | "schema-jsonld" | "ris" | "bibtex" | "csv" | "tsv" | "marc-text";
+export type ExchangeFormat = "laclab-json" | "dublin-core" | "mods" | "csl-json" | "schema-jsonld" | "ris" | "bibtex" | "csv" | "tsv" | "marc-text" | "marcxml";
 
 export const EXCHANGE_FORMATS: { value: ExchangeFormat; label: string; extension: string; mime: string }[] = [
   { value: "laclab-json", label: "IN KEEPING JSON", extension: "in-keeping.json", mime: "application/json" },
@@ -14,6 +15,7 @@ export const EXCHANGE_FORMATS: { value: ExchangeFormat; label: string; extension
   { value: "csv", label: "CSV", extension: "csv", mime: "text/csv" },
   { value: "tsv", label: "TSV", extension: "tsv", mime: "text/tab-separated-values" },
   { value: "marc-text", label: "MARC mnemonic", extension: "mrk", mime: "text/plain" },
+  { value: "marcxml", label: "MARCXML", extension: "marcxml", mime: "application/xml" },
 ];
 
 export const RECORD_FORMATS: RecordFormat[] = ["Article", "Book", "Online book", "Book chapter", "Conference paper", "Serial", "Newspaper", "Video", "Audio", "Image", "Map", "Score", "Dataset", "Software", "Website", "Report", "Thesis", "Manuscript", "Archival collection", "Other"];
@@ -31,9 +33,10 @@ export const DATA_FORMAT_RULES = [
   { type: "text", rule: "Normalize Unicode to NFC and preserve meaning without injecting markup." },
 ] as const;
 
-export function formatRecords(records: CatalogRecord[], format: ExchangeFormat): string {
+export function formatRecords(records: CatalogRecord[], format: ExchangeFormat, layout: CatalogLayout = "current"): string {
   if (!Array.isArray(records) || records.length < 1 || records.length > MAX_RECORDS) throw new Error("Catalog export requires 1–1,000 records; no file was generated.");
-  if (format === "laclab-json") return JSON.stringify({ schema: CATALOG_PACKET_SCHEMA, version: 1, kind: "catalog-batch", provenance: { label: "Formatted export", exportedAt: new Date().toISOString() }, records: records.map(packetRecord) }, null, 2);
+  if (format === "laclab-json" && layout === "basic") return basicCatalogPacket(records, "Formatted export");
+  if (format === "laclab-json") return JSON.stringify({ schema: layout === "lacl" ? LAB_SCHEMA : CATALOG_PACKET_SCHEMA, version: 1, kind: "catalog-batch", provenance: { label: "Formatted export", exportedAt: new Date().toISOString() }, records: records.map(packetRecord) }, null, 2);
   if (format === "dublin-core") return `<?xml version="1.0" encoding="UTF-8"?>\n<ik:collection xmlns:ik="https://hah.dev/ns/in-keeping/1" xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">\n${records.map(dcRecord).join("\n")}\n</ik:collection>\n`;
   if (format === "mods") return `<?xml version="1.0" encoding="UTF-8"?>\n<modsCollection xmlns="http://www.loc.gov/mods/v3">\n${records.map(modsRecord).join("\n")}\n</modsCollection>\n`;
   if (format === "csl-json") return JSON.stringify(records.map(cslRecord), null, 2);
@@ -41,11 +44,13 @@ export function formatRecords(records: CatalogRecord[], format: ExchangeFormat):
   if (format === "ris") return records.map(risRecord).join("\n");
   if (format === "bibtex") return records.map(bibRecord).join("\n\n") + "\n";
   if (format === "marc-text") return records.map(marcTextRecord).join("\n");
+  if (format === "marcxml") return `<?xml version="1.0" encoding="UTF-8"?>\n<collection xmlns="http://www.loc.gov/MARC21/slim">\n${records.map(marcXmlRecord).join("\n")}\n</collection>\n`;
   return delimited(records, format === "tsv" ? "\t" : ",");
 }
 
-export function exchangeFilename(base: string, format: ExchangeFormat): string {
+export function exchangeFilename(base: string, format: ExchangeFormat, layout: CatalogLayout = "current"): string {
   const safe = base.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "records";
+  if (format === "laclab-json" && layout !== "current") return safe + ".laclab.json";
   return `${safe}.${EXCHANGE_FORMATS.find((item) => item.value === format)?.extension ?? "txt"}`;
 }
 
@@ -115,15 +120,70 @@ function delimited(records: CatalogRecord[], delimiter: string): string {
   return [headers, ...rows].map((row, rowIndex) => row.map((value) => cell(rowIndex === 0 ? String(value ?? "") : encodeTabularCell(String(value ?? ""), delimiter), delimiter)).join(delimiter)).join("\n") + "\n";
 }
 
-function marcTextRecord(record: CatalogRecord): string {
+type MarcSubfield = [code: string, value: string];
+type MarcField = { tag: string; indicators: string; subfields: MarcSubfield[] };
+
+// Keep field order, repeatability and literal values independent of the wire
+// syntax. Only the mnemonic representation needs line and delimiter escapes.
+function marcRecord(record: CatalogRecord) {
   const m = metadata(record);
-  const marc = (value: string) => plain(value).replace(/\\/g, "\\\\").replace(/\$/g, "\\$");
   const profile = marcProfile(record.format);
   const leader = `00000n${profile.recordType}${profile.bibliographicLevel}${profile.typeOfControl ?? " "}a2200000 i 4500`;
-  const blank = "\\";
-  const blanks = "\\\\";
-  const lines = [`=LDR  ${leader}`, `=001  ${marc(record.id)}`, `=245  00$a${marc(record.title)}`, ...record.creators.map((v) => `=720  ${blanks}$a${marc(v)}$ecreator`), ...contributors(record).map((v) => `=720  ${blanks}$a${marc(v)}$econtributor`), ...record.identifiers.map((i) => i.scheme === "isbn" ? `=020  ${blanks}$a${marc(i.value)}` : i.scheme === "issn" ? `=022  ${blanks}$a${marc(i.value)}` : `=024  7${blank}$a${marc(i.value)}$2${i.scheme}`), record.edition ? `=250  ${blanks}$a${marc(record.edition)}` : "", m.publisher || m.place || m.issued || record.year ? `=264  ${blank}1${m.place ? `$a${marc(m.place)}` : ""}${m.publisher ? `$b${marc(m.publisher)}` : ""}${m.issued || record.year ? `$c${marc(m.issued || record.year)}` : ""}` : "", m.language ? `=041  ${blanks}$a${marc(m.language)}` : "", m.extent ? `=300  ${blanks}$a${marc(m.extent)}` : "", `=336  ${blanks}$a${profile.contentLabel}$b${profile.contentCode}$2rdacontent`, `=337  ${blanks}$a${profile.mediaLabel}$b${profile.mediaCode}$2rdamedia`, `=338  ${blanks}$a${profile.carrierLabel}$b${profile.carrierCode}$2rdacarrier`, `=655  ${blank}7$a${marc(record.format)}$2in-keeping`, ...m.genres.map((v) => `=655  ${blank}7$a${marc(v)}`), ...m.subjects.map((v) => `=650  ${blank}0$a${marc(v)}`), m.abstract ? `=520  ${blanks}$a${marc(m.abstract)}` : "", ...m.notes.map((v) => `=500  ${blanks}$a${marc(v)}`), record.location ? `=852  ${blanks}$b${marc(record.location)}` : "", ...record.links.map((v) => `=856  40$u${marc(v)}`)];
-  return lines.filter(Boolean).join("\n") + "\n";
+  const fields: MarcField[] = [];
+  function add(tag: string, indicators: string, ...subfields: MarcSubfield[]) {
+    fields.push({ tag, indicators, subfields });
+  }
+  add("245", "00", ["a", record.title]);
+  for (const name of record.creators) add("720", "  ", ["a", name], ["e", "creator"]);
+  for (const name of contributors(record)) add("720", "  ", ["a", name], ["e", "contributor"]);
+  for (const { scheme, value } of record.identifiers) {
+    if (scheme === "isbn") add("020", "  ", ["a", value]);
+    else if (scheme === "issn") add("022", "  ", ["a", value]);
+    else add("024", "7 ", ["a", value], ["2", scheme]);
+  }
+  if (record.edition) add("250", "  ", ["a", record.edition]);
+  const publication: MarcSubfield[] = [];
+  if (m.place) publication.push(["a", m.place]);
+  if (m.publisher) publication.push(["b", m.publisher]);
+  if (m.issued || record.year) publication.push(["c", m.issued || record.year]);
+  if (publication.length) add("264", " 1", ...publication);
+  if (m.language) add("041", "  ", ["a", m.language]);
+  if (m.extent) add("300", "  ", ["a", m.extent]);
+  add("336", "  ", ["a", profile.contentLabel], ["b", profile.contentCode], ["2", "rdacontent"]);
+  add("337", "  ", ["a", profile.mediaLabel], ["b", profile.mediaCode], ["2", "rdamedia"]);
+  add("338", "  ", ["a", profile.carrierLabel], ["b", profile.carrierCode], ["2", "rdacarrier"]);
+  add("655", " 7", ["a", record.format], ["2", "in-keeping"]);
+  for (const genre of m.genres) add("655", " 7", ["a", genre]);
+  for (const subject of m.subjects) add("650", " 0", ["a", subject]);
+  if (m.abstract) add("520", "  ", ["a", m.abstract]);
+  for (const note of m.notes) add("500", "  ", ["a", note]);
+  if (record.location) add("852", "  ", ["b", record.location]);
+  for (const link of record.links) add("856", "40", ["u", link]);
+  return { leader, fields };
+}
+
+function marcTextRecord(record: CatalogRecord): string {
+  const { leader, fields } = marcRecord(record);
+  const marc = (value: string) => plain(value).replace(/\\/g, "\\\\").replace(/\$/g, "\\$");
+  const lines = [`=LDR  ${leader}`, `=001  ${marc(record.id)}`];
+  for (const { tag, indicators, subfields } of fields) {
+    const content = subfields.map(([code, value]) => `$${code}${marc(value)}`).join("");
+    lines.push(`=${tag}  ${indicators.replace(/ /g, "\\")}${content}`);
+  }
+  return lines.join("\n") + "\n";
+}
+
+function marcXmlRecord(record: CatalogRecord): string {
+  const { leader, fields } = marcRecord(record);
+  // This local field is recognized by the MARCXML reader. It does not
+  // replace the receiving library's own access and suppression rules.
+  if (record.suppressed) fields.push({ tag: "999", indicators: "  ", subfields: [["s", "suppressed"]] });
+  const lines = ['  <record type="Bibliographic">', `    <leader>${leader}</leader>`, `    <controlfield tag="001">${xml(record.id)}</controlfield>`];
+  for (const { tag, indicators, subfields } of fields.sort((a, b) => Number(a.tag) - Number(b.tag))) {
+    const content = subfields.map(([code, value]) => `<subfield code="${code}">${xml(value)}</subfield>`).join("");
+    lines.push(`    <datafield tag="${tag}" ind1="${indicators[0]}" ind2="${indicators[1]}">${content}</datafield>`);
+  }
+  return [...lines, "  </record>"].join("\n");
 }
 
 type MarcProfile = {
@@ -167,7 +227,6 @@ function marcProfile(format: RecordFormat): MarcProfile {
 }
 
 function x(name: string, value: string): string { return value ? `<${name}>${xml(value)}</${name}>` : ""; }
-function xml(value: string): string { return value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]!); }
 function bib(value: string): string {
   return [...value.replace(/\r\n?/g, "\n")].map((character) => {
     if (character === "\\") return "\\textbackslash{}";

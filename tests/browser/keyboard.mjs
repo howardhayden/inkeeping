@@ -46,10 +46,23 @@ async function choose(p, name, backwards) {
 }
 
 async function visit(p, view) {
+  if (await button(p, "Show sidebar").isVisible()) await choose(p, "Show sidebar", true);
   const nav = p.getByRole("navigation", { name: "Workspace" });
-  await reach(p, button(nav, new RegExp(view)), true);
+  const inSidebar = await nav.locator("button:focus").count() > 0;
+  if (inSidebar) await p.keyboard.press("Home");
+  await reach(p, button(nav, new RegExp(view)), !inSidebar);
   await p.keyboard.press("Space");
   await p.getByRole("main", { name: view, exact: true }).waitFor();
+}
+
+async function openChain(p) {
+  const chain = p.locator(".overview .chain-disclosure");
+  assert.equal(await chain.getAttribute("open"), null);
+  const summary = chain.locator(":scope > summary");
+  await reach(p, summary);
+  await p.keyboard.press("Space");
+  await focused(p, summary).waitFor();
+  await chain.locator("#node-source").waitFor();
 }
 
 async function skip(p, destination = "main content") {
@@ -350,6 +363,8 @@ test("keyboard only · a fresh edit supersedes the last save and preserves the r
 test("keyboard only · modified keys leave the chain, panes and sidebar undisturbed", async t => {
   const p = await practice(t);
   const press = key => p.keyboard.press(key);
+  await choose(p, "Show sidebar", true);
+  await openChain(p);
   const source = p.locator("#node-source");
   await reach(p, source);
   await press("Space");
@@ -514,6 +529,7 @@ test("keyboard only · double-size text leaves the chain, save sheet and inciden
   await skip(p);
   await checkFit();
   await choose(p, "Explore sample data");
+  await openChain(p);
   await reach(p, p.locator("#node-source"));
   await p.keyboard.press("End");
   await focused(p, p.locator("#node-fulfillment")).waitFor();
@@ -526,6 +542,7 @@ test("keyboard only · double-size text leaves the chain, save sheet and inciden
   await sheet.waitFor({ state: "hidden" });
   for (const width of [720, 1080, 1360]) {
     await p.setViewportSize({ width, height: 820 });
+    if (width === 1080) await choose(p, "Show sidebar", true);
     await p.getByRole("button", { name: width < 1080 ? "Workspace menu" : "Hide sidebar" }).waitFor();
     await checkFit();
   }

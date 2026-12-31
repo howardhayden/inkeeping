@@ -1,5 +1,5 @@
 export type Jump = {
-  kind: "view" | "register" | "record" | "incident" | "service" | "archive" | "schema" | "change";
+  kind: "view" | "tool" | "register" | "record" | "incident" | "service" | "archive" | "schema" | "change";
   id: string;
   label: string;
   hint: string;

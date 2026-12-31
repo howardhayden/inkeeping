@@ -9,6 +9,7 @@ Production serves immutable static assets from Cloudflare. After load, the appli
 ```text
 network acquisition              browser-local work
 HTML + hashed JS/CSS/fonts  -->  parse -> review -> apply -> save/export
+                                   |----> convert file -> preview/download
 Cloudflare edge                  CPU, memory, IndexedDB, filesystem activation
 ```
 
@@ -43,7 +44,11 @@ Values below are enforced in source and covered by boundary tests unless stated 
 | Attributes per XML element | 64 | Pre-DOM scan stops |
 | XML tag length | 16,384 characters | Pre-DOM scan stops |
 | XML text, comment, CDATA, or attribute value | 8,192 characters per bounded item | Pre-DOM scan stops |
-| MARCXML fields/subfields | 256 fields and 1,024 subfields per record | Record rejected |
+| MARCXML fields/subfields | 512 data fields and 1,024 subfields per record | Record rejected |
+
+The [standalone converter](IMPORTS.md#convert-a-file-without-importing-it) uses the same input limits as import review. Previewing the first 12,000 characters still requires the browser to generate the complete file for the chosen records. Converting a dense catalog to XML can exceed the local node and attribute budget even below 5 MiB. For re-import, split the original into smaller batches if needed.
+
+MARCXML allows 512 data fields so repeated creators, contributors, identifiers, subjects, genres, notes and links can each occupy separate fields at the canonical array limits. The [catalog tests](../tests/lab-core.test.mjs) exercise those limits together. [MARCXML boundary tests](../tests/marcxml-output.test.mjs) cover 512 fields, 513 fields and excess subfields. The 1,024-element source evidence budget and document-wide XML limits still apply. Workspace storage, backup and report limits are unchanged.
 
 XML processing rejects DTDs, entities, processing instructions, malformed structural boundaries, unsupported attributes/children, and foreign namespaces before normalization. RIS and MARC mnemonic reject malformed/unexpected lines. BibTeX is a bounded nested-brace parser and rejects macros, string directives, and concatenation rather than attempting a lossy interpretation.
 

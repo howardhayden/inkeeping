@@ -3,7 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "overrides": {
-    "minimatch": "11.0.31"
+    "minimatch": "11.0.31",
+    "miniflare@5.20261201.0-beta": {
+      "ws": "8.23.4"
+    }
   },
   "license": "LicenseRef-Hayden-Proprietary-1.1",
   "engines": {
