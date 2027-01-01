@@ -4,7 +4,7 @@ This runbook governs a deployed IN KEEPING origin and the browser-local work per
 
 ## Operating boundary
 
-IN KEEPING has no application server, user account, remote workspace store, API, telemetry endpoint, or server-side recovery copy. Cloudflare serves static HTML, CSS, JavaScript, fonts, images, and response headers. Parsing, comparison, validation, hashing, revision construction, reports, and IndexedDB operations occur in the operator's browser.
+The main site has no application server. Neither site provides a user account, remote workspace store, telemetry endpoint or server-side recovery copy. Cloudflare serves static HTML, CSS, JavaScript, fonts, images, and response headers. Parsing, comparison, validation, hashing, revision construction, reports, and IndexedDB operations occur in the operator's browser.
 
 Operational ownership therefore has three distinct layers:
 
@@ -14,7 +14,9 @@ Operational ownership therefore has three distinct layers:
 | Cloudflare and DNS | Web/DNS service owner | Asset deployment, HTTP/DNS availability, certificates, ordinary platform request metadata according to account settings |
 | Browser profile and downloaded files | Operator and institutional endpoint/storage owners | In-memory work, named IndexedDB workspaces and local anchors, durable evidence-warning manifests, reports, plaintext backups, unsigned receipts, signed witness/policy material, and recovery-transition review records |
 
-The first two layers cannot inspect or restore the third. `observability.enabled` is false in `wrangler.jsonc`, the CSP uses `connect-src 'none'`, and application code has no data-submission path. Account-level Cloudflare products and retention settings remain an infrastructure governance decision; the repository cannot configure or attest to them.
+The optional [Rooms site](ROOMS.md) adds an encrypted relay. Cloudflare can see IP addresses and traffic metadata. The application keeps relay state in memory, with no recovery or replay service. Both sites disable Worker observability. Review platform logging and retention independently.
+
+If the connection drops, save work locally and compare revisions before relying on the handoff. Check the approved origin, certificate, relay availability and quotas with synthetic records. Ask for the approximate time and error wording. Never request a live invitation, reply or private workspace. Use a fresh invitation or an approved manual transfer. Follow the [Rooms release procedure](DEPLOYMENT.md#rooms-release) for recovery.
 
 ## Roles
 
@@ -35,7 +37,7 @@ Assign named people or groups before production use. One person may fill multipl
 
 ### Start a work session
 
-1. Navigate to the exact approved canonical HTTPS origin from a managed browser profile.
+1. Use the exact approved HTTPS site for this task in a managed browser profile. The main site and Rooms have separate saves.
 2. Confirm the address bar has no alternate host, port, preview, `workers.dev`, or Sites checkpoint hostname.
 3. Open the intended named workspace and confirm its name and counts before editing, or begin with the blank in-memory workspace.
 4. If the browser reports storage not persisted, follow endpoint policy before substantial work. A persistence request is only a browser request; it is not a durability guarantee.
@@ -134,7 +136,7 @@ The token prevents accidental overwrite by a stale tab. The local anchor detects
 
 ### Revision and audit capacity
 
-The workspace retains at most 20 revision bodies and 5,000 audit events. Revision rotation removes the oldest body only after a valid successor exists; the later audit chain cannot reconstruct that removed body. Event 5,000 remains a valid state-bound event without an additional redundant save event. Further state-changing actions stop at capacity.
+The [history view](HISTORY.md) shows changes by set or by record ID. The workspace retains complete revisions within its byte and JSON limits. A reference from a previous build can point to a body discarded by that build. Event 5,000 remains a valid state-bound event without an additional redundant save event. Further state-changing actions stop at capacity.
 
 Before reaching the audit boundary, download the Technical Report and current-session backup, then create or duplicate a successor workspace through the supported UI. The successor's first event records lineage to the predecessor ledger hash. Treat the predecessor and successor together under the institution's records schedule; a technical successor is not authorization to dispose of the prior workspace.
 
@@ -148,7 +150,7 @@ Required handling:
 2. Assume the browser and operating system may retain a local copy, recent-file entry, thumbnail, backup, or synchronization copy.
 3. Move the file into institutionally approved encrypted storage with named access groups.
 4. Use institutional transfer tools for handoff; do not attach real backups to public issues, ordinary chat, or unapproved email.
-5. Apply the records schedule for the underlying content, not the application's two-generation or 20-revision technical cap.
+5. Apply the records schedule for the underlying content. Set a suitable workspace hold and handle exported copies separately.
 6. Record destruction where required, including known synchronized or endpoint copies.
 
 The backup digest detects accidental alteration after exact validation. It does not provide encryption, authentication, nonrepudiation, trusted time, or proof of custody.

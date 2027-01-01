@@ -307,11 +307,13 @@ dialog.import-panel {
 @media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   .main-area { transition: filter var(--frost-time) ease; }
   .main-area[data-turning] { filter: var(--frost); }
-  .main-area:is(:has(:focus-visible:not(h1,h2,h3)),:has(select:open)) { transition: none; }
+  /* Landing focus belongs to the page turn. A subsequent Tab or an open
+     picker should still make the controls immediately clear. */
+  .main-area:not([data-turning]):is(:has(:focus-visible:not(h1,h2,h3,[tabindex="-1"],#service-register)),:has(select:open)) { transition: none; }
   .endpaper { transition: opacity var(--frost-time) ease; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .main-area[data-turning] { filter: none; }
+  .main-area, .main-area[data-turning] { filter: none; transition: none; }
 }
 @media (forced-colors: active) {
   .endpaper { display: none; }

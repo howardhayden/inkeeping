@@ -2,7 +2,7 @@
    the window, separate from the native dialog's focus and hit testing. */
 .dialog-slot { display: contents; }
 @media (forced-colors: none) {
-  .dialog-slot > dialog:is(.quick-open,.import-panel) {
+  :is(.dialog-slot,.team-slot) > dialog:is(.quick-open,.import-panel) {
     background: var(--dialog-paper);
     border-radius: 3px;
     box-shadow: 0 2px 6px #1a29170d, 0 14px 44px #1a291717;
@@ -34,7 +34,7 @@
   }
   /* Keep the same box after close() drops it from the top layer. Only this
      inert paint remains, so clicks and keyboard focus reach the desk now. */
-  .app-shell .dialog-slot > dialog {
+  .app-shell :is(.dialog-slot,.team-slot[data-present]) > dialog {
     --sheet-offset: translateY(-.5rem);
     position: fixed;
     z-index: 102;
@@ -46,16 +46,16 @@
   .app-shell .dialog-slot > dialog.quick-open,
   .app-shell .dialog-slot > dialog.app-sidebar { display: flex; flex-direction: column; }
   .app-shell .dialog-slot > dialog.app-sidebar { --sheet-offset: translateX(-.5rem); }
-  .app-shell .dialog-slot > dialog:not([open]) { pointer-events: none; }
-  .app-shell .dialog-slot > dialog[open] {
+  .app-shell :is(.dialog-slot,.team-slot[data-present]) > dialog:not([open]) { pointer-events: none; }
+  .app-shell :is(.dialog-slot,.team-slot[data-present]) > dialog[open] {
     opacity: 1;
     transform: none;
     transition-duration: .3s;
   }
   @starting-style {
-    .app-shell .dialog-slot > dialog[open] { opacity: 0; transform: var(--sheet-offset); }
+    .app-shell :is(.dialog-slot,.team-slot[data-present]) > dialog[open] { opacity: 0; transform: var(--sheet-offset); }
   }
-  .app-shell:has(dialog[open]) .dialog-slot[inert] > dialog { display: none; }
+  .app-shell:has(dialog[open]) :is(.dialog-slot,.team-slot)[inert] > dialog { display: none; }
   .app-shell :is(.service-row,.record-row,.archive-unit,.schema-row,.property-row > span,.inline-value) {
     transition: background-color var(--trace-time), color var(--trace-time);
   }

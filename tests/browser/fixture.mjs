@@ -3,6 +3,7 @@
 // browser context. No web server, live origin, account or user profile needed.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { extname } from "node:path";
 
@@ -21,7 +22,7 @@ export async function openNavigation(page) {
   await page.getByRole("navigation", { name: "Workspace" }).waitFor();
 }
 
-export async function start(t, { doubleText = false, ...options } = {}) {
+export async function start(t, { doubleText = false, roomOrigin, ...options } = {}) {
   const browser = await playwright[engine].launch({ headless: true });
   t.after(() => browser.close());
   const context = await browser.newContext({ viewport: { width: 1320, height: 940 }, ...options });
@@ -30,10 +31,21 @@ export async function start(t, { doubleText = false, ...options } = {}) {
   const errors = [];
   context.on("weberror", (error) => errors.push(error.error().message));
   context.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
+  const enlarged = "\nhtml:root { font-size: 200%; }";
+  async function enlargedIndex(html) {
+    // Only this fixture rewrites CSS, so its matching test document needs
+    // the digest of the deliberately enlarged stylesheet.
+    const href = html.match(/href="(\/assets\/[^"]+\.css)"/)?.[1];
+    if (!href) throw new Error("Missing stylesheet");
+    const css = await readFile(new URL(href.slice(1), build), "utf8");
+    const integrity = text => createHash("sha384").update(text).digest("base64");
+    return html.replace(integrity(css), integrity(css + enlarged));
+  }
   await context.route("**/*", async (route) => {
     const url = new URL(route.request().url());
+    if (roomOrigin && url.origin === roomOrigin) return route.continue();
     const asset = new URL(url.pathname.slice(1) || "index.html", build);
-    if (url.origin !== origin || !asset.href.startsWith(build.href) || !types[extname(asset.pathname)]) {
+    if (roomOrigin || url.origin !== origin || !asset.href.startsWith(build.href) || !types[extname(asset.pathname)]) {
       errors.push(url.href);
       return route.abort();
     }
@@ -41,11 +53,12 @@ export async function start(t, { doubleText = false, ...options } = {}) {
     // Model a reader's enlarged default text independently of window width.
     // Only the disposable page gets this extra rule. Keep the built CSP.
     const body = doubleText && type === "text/css"
-      ? (await readFile(asset, "utf8")) + "\nhtml:root { font-size: 200%; }"
+      ? (await readFile(asset, "utf8")) + enlarged
+      : doubleText && type === "text/html" ? await enlargedIndex(await readFile(asset, "utf8"))
       : await readFile(asset);
     await route.fulfill({ body, contentType: type, headers: { "Content-Security-Policy": csp } });
   });
-  await page.goto(origin);
+  await page.goto(roomOrigin ?? origin);
   await page.locator("#overview-title").waitFor();
   await page.evaluate(() => document.fonts.ready);
   const colors = await page.evaluate(() => [

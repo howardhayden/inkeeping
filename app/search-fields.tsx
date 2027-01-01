@@ -29,8 +29,9 @@ export function filterKey(event: KeyboardEvent<HTMLInputElement>, clear: () => v
   }
 }
 
-export function ListSearch({ label, placeholder, value, onValue }: {
+export function ListSearch({ label, placeholder, value, onValue, maxLength, disabled, onEnterList }: {
   label: string; placeholder: string; value: string; onValue: (next: string) => void;
+  maxLength?: number; disabled?: boolean; onEnterList?: () => void;
 }) {
   const field = useRef<HTMLInputElement>(null);
   const help = useId();
@@ -41,10 +42,18 @@ export function ListSearch({ label, placeholder, value, onValue }: {
   return <div className="list-search">
     <input ref={field} type="search" aria-label={label} aria-describedby={help}
       autoComplete="off" spellCheck={false} autoCapitalize="off" enterKeyHint="go"
+      disabled={disabled} maxLength={maxLength}
       value={value} placeholder={placeholder} onChange={event => onValue(event.target.value)}
-      onKeyDown={event => filterKey(event, clear, event.currentTarget.closest(".record-browser")?.querySelector(".record-list"))} />
-    {value && <button type="button" className="clear-search" aria-label="Clear search"
+      onKeyDown={event => {
+        if (onEnterList && plainKey(event) && !event.defaultPrevented && ["Enter", "ArrowDown"].includes(event.key)) {
+          event.preventDefault();
+          if (!event.repeat) onEnterList();
+          return;
+        }
+        filterKey(event, clear, event.currentTarget.closest(".record-browser")?.querySelector(".record-list"));
+      }} />
+    {value && <button type="button" className="clear-search" aria-label="Clear search" disabled={disabled}
       onMouseDown={event => event.preventDefault()} onClick={clear}>×</button>}
-    <span id={help} hidden>Down enters the list. Return opens the first match. Escape clears the search.</span>
+    <span id={help} hidden>{onEnterList ? "Down or Return enters the list." : "Down enters the list. Return opens the first match."} Escape clears the search.</span>
   </div>;
 }

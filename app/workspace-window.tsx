@@ -1,6 +1,6 @@
 import { apple, correctionField, plainKey, revealControl } from "./keyboard";
 import { DialogPresence } from "./dialog-presence";
-import { frostTime, usePageTurn, useReadingChange } from "./reading-motion";
+import { frostTime, showInspector, usePageTurn, useReadingChange } from "./reading-motion";
 import { useValueTrace } from "./inline-value";
 import { useDialogDismiss } from "./dialog-dismiss";
 import {
@@ -43,7 +43,7 @@ export function useViewTrail(confirmLeave: () => boolean, pendingRef: RefObject<
     setTrail(current => current.departing ? { pages: current.pages, index: current.index } : current);
   }, []);
   usePageTurn(turning, arrive);
-  useReadingChange(view, "#main", trail.direct === true);
+  useReadingChange(view, "#main > section", trail.direct === true);
   const positions = useRef(new Map<View, { offsets: number[]; reading: boolean }>());
   const traversing = useRef(false);
   const remember = useCallback(() => {
@@ -130,7 +130,7 @@ function moveInList(event: KeyboardEvent<HTMLElement>, allowPreview: boolean) {
       target.matches("#incident-detail-title, #record-detail-title, .finding-item")) {
     event.preventDefault();
     const split = target.closest<HTMLElement>(".split-view");
-    if (split) delete split.dataset.reading;
+    showInspector(split, false);
     split?.querySelector<HTMLButtonElement>(".record-row.selected")?.focus();
     return;
   }
@@ -149,7 +149,7 @@ function moveInList(event: KeyboardEvent<HTMLElement>, allowPreview: boolean) {
   if (event.key === "ArrowRight" && target.matches(".record-row.selected")) {
     event.preventDefault();
     const split = target.closest<HTMLElement>(".split-view");
-    if (split) split.dataset.reading = "true";
+    showInspector(split, true);
     split?.querySelector<HTMLElement>(".inspector h2")?.focus();
     return;
   }
@@ -214,8 +214,8 @@ export function ListDivider({ name }: { name: string }) {
 }
 
 const narrow = matchMedia("(max-width: 1079px)");
-export function WorkspaceWindow({ children, status, allowPreview, starting, identity, trail, onVisit, onJump, onWorkspace, onImport, importButton, importOpen }: {
-  status: ReactNode; allowPreview: boolean; starting: boolean;
+export function WorkspaceWindow({ children, tools, status, allowPreview, starting, identity, trail, onVisit, onJump, onWorkspace, onImport, importButton, importOpen }: {
+  tools: ReactNode; status: ReactNode; allowPreview: boolean; starting: boolean;
   children: ReactNode; identity: ReactNode; trail: ReturnType<typeof useViewTrail>;
   onVisit: (view: View, turn: boolean) => boolean; onJump: () => void; onWorkspace: () => void; onImport: () => void;
   importButton: RefObject<HTMLButtonElement | null>; importOpen: boolean;
@@ -328,7 +328,7 @@ export function WorkspaceWindow({ children, status, allowPreview, starting, iden
           aria-current={view === item.id ? "page" : undefined}
           onClick={event => {
             if (compact && view === item.id) drawer.current?.close();
-            if (onVisit(item.id, event.detail > 0 && !compact) && compact) {
+            if (onVisit(item.id, event.detail > 0) && compact) {
               drawer.current?.close();
               setOpen(false);
             }
@@ -378,6 +378,7 @@ export function WorkspaceWindow({ children, status, allowPreview, starting, iden
           {(compact || collapsed) && status}
           {!compact && !collapsed && !visited.includes(view) && <span className="view-hint">{guidance[view].hint}</span>}
         </div>
+        {tools}
         <button type="button" className="chain-action guide-toggle" aria-label={title + " guide"} aria-haspopup="dialog"
           onClick={event => { event.currentTarget.focus(); setGuideOpen(true); }}><span>Guide</span></button>
         <button type="button" className="chain-action import-toggle" id="import-command" ref={importButton} aria-haspopup="dialog" aria-expanded={importOpen}

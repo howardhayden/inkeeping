@@ -4,8 +4,8 @@
 
 | Field | Value |
 | --- | --- |
-| System | IN KEEPING 1.0 static browser application |
-| Review scope | Source import, browser execution, browser-local persistence, generated files, static delivery |
+| System | IN KEEPING browser workbench and optional relay |
+| Review scope | Source import, browser execution, browser-local persistence, generated files, static delivery and team transfers |
 | Method | Asset/trust-boundary analysis with misuse cases grouped by spoofing, tampering, disclosure, denial of service, and privilege assumptions |
 | Authority | Current source and automated tests; see [`TRACEABILITY_MATRIX.md`](TRACEABILITY_MATRIX.md) |
 | Excluded from assurance | Cloudflare account configuration, Hover account and DNS controls, GitHub organization policy, endpoint security, browser vendor behavior, institutional identity, recipient software, and institutional legal compliance |
@@ -45,13 +45,16 @@ This model describes what the application can and cannot defend. It is not a pen
           [filesystem, recipient, external software]
 ```
 
-Trust changes occur at five points:
+Trust changes occur at these boundaries.
 
 1. **Supply to origin:** repository and dependency content becomes public static code.
 2. **Origin to browser:** Cloudflare and the network deliver application assets; response policy must be present.
 3. **File to quarantine:** attacker-controlled bytes enter a bounded parser but are not yet workspace state.
 4. **Quarantine to working copy:** explicit disposition plus apply-time validation either records rejection/withdrawal or admits canonical data only as operator-admitted-unverified evidence.
 5. **Browser to file:** ordinary UI paths require a signed witness chain under the exact current policy digest obtained through a separate trust channel, build from the exact reopened named generation, repeat state/artifact checks, and invoke synchronous activation only while a final readonly manifest/generation/anchor snapshot matches; diagnostic reports and recovery backups are labeled exceptions.
+6. **Browser to team and back.** Explicit permission enables plaintext shared files or encrypted live-room transfers of saved copies. Validate every incoming backup and require an explicit decision on first use or conflicts. Independent updates can merge under the session permission. Treat all received material as unverified. Enrollment provides no institutional identity check.
+7. **Browser to a draft.** Preparing feedback is local. Opening a GitHub draft exposes the URL contents to GitHub. Email and clipboard actions hand the selected text to the device. Check all free text before leaving the browser.
+8. **File to temporary index.** A same-origin worker streams a bounded file into encrypted temporary IndexedDB pages. The key lasts for that inspection. A selection is a new source for quarantine and cannot establish the original file’s authenticity.
 
 The IndexedDB origin tuple—scheme, host, and port—is a security and continuity boundary. A preview domain, apex domain, and `www` host have different stores.
 
@@ -69,7 +72,7 @@ The IndexedDB origin tuple—scheme, host, and port—is a security and continui
 | Outward-artifact relationship | An ordinary artifact must be built from the exact reopened named generation and synchronously offered only while the final readonly saved-state fence still matches. |
 | Confidential operational information | Application code must not create a remote workspace-data path; plaintext and platform boundaries must remain explicit. |
 | Public notice | Only the fixed public projection should enter the notice; synthetic sample incidents must not be publishable. |
-| Deployment integrity | Production must remain static, binding-free, and served with the defined response policy. |
+| Deployment integrity | Keep the apex static and binding-free. Limit the separate Rooms site to reviewed assets, socket admission and volatile forwarding. |
 | Accessibility of operational controls | Security and recovery actions must have perceivable labels, statuses, focus behavior, and keyboard access. |
 
 ## Actors and capabilities
@@ -123,11 +126,11 @@ Can sign a checkpoint witness, publish key status and terminal statements in a p
 | TM-15 | Corrupt/orphan storage is hidden or destructively repaired | List surfaces quarantine; bounded inspection; explicit internal-consistency validation; new-name/new-UUID reconstruction | Original bytes remain unchanged | Reconstruction is a copy, not forensic proof or evidence of completeness. Quarantined data remains plaintext until governed deletion. |
 | TM-16 | Backup protection or continuity misunderstood | v2 requires `plaintext-json-not-encrypted`; raw JSON quarantine; full digest/snapshot validation; exact review binding; explicit admit-unverified disposition | Misstated/missing marker, mutation, or non-admission rejects | Marker does not encrypt. Backup excludes manifest/generations, local anchor, token, and receipts; restore is unanchored. Legacy v1 lacks the marker but remains reviewable. |
 | TM-17 | Audit hash, local checkpoint, receipt, or signed-witness status is mistaken for truth, identity, or nonrepudiation | Full chain/state verification; explicit local baseline; exact same-ledger prefix extension; unsigned receipt kept diagnostic; ordinary output requires a signed witness chain whose terminal matches the exact policy digest obtained separately | Internal/checkpoint mismatch, invalid signature, unknown/revoked key, gap/fork/truncation, policy-pin mismatch, and terminal/content mismatch fail; silent re-anchor and same-anchor ledger rollover are refused | Signature verification proves correspondence under the selected policy only. Policy custody, signer authority, evidence truth/completeness, trusted time, failed/unsaved attempts, and clean-device continuity remain external. |
-| TM-18 | Workspace data is uploaded or tracked by app | Static architecture, no application API, `connect-src 'none'`, no application analytics/cookies/telemetry | Browser blocks script connections under correct CSP | Cloudflare still receives normal asset-request metadata; extensions or compromised assets are external. |
-| TM-19 | Clickjacking or active third-party content | `frame-ancestors 'none'`, `X-Frame-Options: DENY`, same-origin policies, self-only scripts/styles, no objects/forms/workers | Compliant browser blocks prohibited context/resource | Header presence must be verified on the live canonical host. |
+| TM-18 | Unintended disclosure or tracking | Static assets, no application API or analytics, explicit team permission and feedback preview | Local mode starts no workspace transfers. CSP blocks fetch requests. Team sync accepts only validated backups. | The optional room host sees connection and timing data. Direct connections, shared files and external drafts cross trust boundaries. Copies cannot be recalled. Hosting still receives ordinary asset-request metadata. |
+| TM-19 | Clickjacking or active third-party content | `frame-ancestors 'none'`, `X-Frame-Options: DENY`, same-origin policies, self-only scripts/styles, no objects/forms, same-origin worker only | Compliant browser blocks prohibited context/resource | Header presence must be verified on the live canonical host. |
 | TM-20 | Generated report runs active or remote content | Escaped data, no scripts/links/base/forms/frames/objects, embedded resources, document CSP denying all by default | Report is inert in a conforming browser | Technical Report can disclose its plaintext contents if shared. HTML viewers may ignore CSP. |
 | TM-21 | Public notice leaks internal evidence | Fixed projection excludes raw workspace material and any synthetic incident blocks generation, regardless of state | Generation is unavailable when projection conditions fail | Service categories and incident status can still be sensitive; publication needs human approval. |
-| TM-22 | Large index freezes list UI | Shared 100-row pagination contract and bounded parent-result selector | Only bounded rows render per page/result set | Search/filter work still runs over bounded in-memory workspace collections. |
+| TM-22 | Large index freezes list UI | Shared 100-row pagination contract and bounded parent-result selector | Workspace pages stay bounded. The dedicated large catalog worker supplies at most 32 visible rows. | Search/filter work still runs over bounded in-memory workspace collections. |
 | TM-23 | Security action is inaccessible | Native controls, labels, focus styles, live status/alerts, draft-loss guards, bounded scroll regions | Static and source-level regression tests detect selected regressions | No completed assistive-technology/browser matrix or independent accessibility audit is claimed. |
 | TM-24 | Origin cutover strands local data | Origin dependence documented; explicit plaintext backup/open path | Migration requires operator export/import | DNS cannot migrate IndexedDB. Missing the procedure can cause apparent loss. |
 | TM-25 | Dependency or deployment mutation | Exact lockfile, separate typechecks, deterministic tests, dependency audit, artifact validator, strict dry run | Release gate must stop | CI/account compromise and zero-day vulnerabilities remain external risks. |
@@ -135,6 +138,8 @@ Can sign a checkpoint witness, publish key status and terminal statements in a p
 | TM-27 | Cached UI state emits a stale ordinary artifact when notification is delayed or storage changes during construction | Named clean session; process-local signed proof; first reopen compares token/state/audit/revision/anchor/external continuity/evidence; render from reopened snapshot; immutable file and snapshot are re-digested; final readonly manifest/generation/anchor transaction invokes the synchronous browser request only after exact comparison | React status alone, local-only or unsigned-receipt continuity, storage error, fallback, mismatch, session/artifact mutation, earlier generation race, or fence failure stops activation; later writers queue until the request returns | The browser/OS can still block or fail persistence, another write may commit afterward, and previously generated files have no continuing freshness or publication approval. |
 | TM-28 | A withdrawal, failed application, or unrelated disposition launders retained imported content | Linked applied/not-applied outcomes; active-provenance reachability; withdrawal does not cancel an earlier active admission; unattributed archive/service content also blocks | Technical Report/backup disclose history; ordinary derivative and Public Notice reject while affected content remains active | Removing scoped entities ends the active barrier without erasing history. A new workspace can re-enter fabricated facts; internal controls cannot prove external truth. |
 | TM-29 | A fabricated witness set carries its own attacker-controlled policy or replays an obsolete policy | Exact canonical policy digest must be obtained separately; the policy file cannot self-authorize; terminal binds workspace/lineage/branch/origin/sequence/witness; key status and every signature are checked | Missing/different policy pin, unknown/revoked key, invalid signature, missing terminal, boundary, rollback, or content mismatch fails closed | The application cannot prove the separate channel was independent or current, or that the policy authority selected truthful evidence. Compromise of the signing and policy-distribution process remains external. |
+| TM-30 | A leaked invitation or misidentified participant leads to unauthorized sharing | Expiring link, per-guest key agreement, explicit reply approval and encrypted ordered messages | Host verifies the sender independently before releasing the first snapshot. Recipients review incoming copies. | Anyone holding the link can prepare a reply. Self-reported roles give no identity assurance. A recipient can keep a copy. |
+| TM-31 | Hosted relay abuse, interruption or quota exhaustion | Exact Host and Origin, rate-limited upgrades, shared socket cap, ordered frame checks, time and traffic limits | Invalid or expired connections close. Local copies survive. Reconnect with a fresh invitation and reconcile. | An outage or shared network limit can disrupt legitimate users. A compromised site operator can change delivered code. |
 
 ## Abuse-case detail
 

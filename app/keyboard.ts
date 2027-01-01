@@ -20,6 +20,19 @@ export function revealControl(control: HTMLElement) {
   control.focus();
 }
 
+// Allow native scrolling of long previews without adding a keyboard stop
+// for every short field. Recheck when the sheet or text size changes.
+export function focusWhenScrollable(node: HTMLElement | null) {
+  if (!node) return;
+  const update = () => {
+    if (node.scrollHeight > node.clientHeight || node.scrollWidth > node.clientWidth) node.tabIndex = 0;
+    else node.removeAttribute("tabindex");
+  };
+  const observer = new ResizeObserver(update);
+  observer.observe(node);
+  return () => observer.disconnect();
+}
+
 // An unfinished workspace name or import decision is deliberately outside
 // the apply shortcut. Return to the field without choosing an action for it.
 export function draftDestination(): HTMLElement | null {

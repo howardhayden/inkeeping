@@ -1,0 +1,24 @@
+.peer-room { min-width: 0; overflow-wrap: anywhere; border-block-start: 1px solid var(--soft-line); }
+.peer-room h3 { font-size: 1.23rem; }
+.peer-room p { margin: .3rem 0 .72rem; font-size: .95rem; }
+.peer-room p[role=status] { color: var(--green); font-weight: 410; }
+.peer-room details { margin-block-start: .6rem; }
+.peer-room summary { color: var(--mark); font-weight: 395; }
+.peer-room label.property-row { margin-block: .6rem; }
+/* Keep invitation data in one selectable native field, with no mirror. */
+.peer-room textarea {
+  display: block;
+  width: 100%;
+  min-height: 3.75rem;
+  padding: .6rem .35rem;
+  font: .91rem/1.38 var(--mono);
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  box-shadow: var(--search-depth);
+  caret-color: var(--mark);
+}
+.peer-room textarea[readonly] { background: var(--sheet); box-shadow: none; }
+@media (max-width: 520px), (pointer: coarse) {
+  .peer-room textarea { font-size: 1rem; }
+}
+.peer-room [tabindex="-1"]:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

@@ -1,3 +1,4 @@
+import { sourceDigest, writeIntegrity } from "./asset-integrity.mjs";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 
 const projectRoot = new URL("../", import.meta.url);
@@ -28,3 +29,7 @@ await writeFile(
     observability: { enabled: false },
   }, null, 2)}\n`,
 );
+
+if (process.argv[2] !== await sourceDigest()) throw new Error("Build inputs changed. Restart the verified build.");
+await writeIntegrity();
+if (process.argv[2] !== await sourceDigest()) throw new Error("Build inputs changed while packaging.");

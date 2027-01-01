@@ -1,3 +1,4 @@
+import { verifyIntegrity } from "./asset-integrity.mjs";
 import assert from "node:assert/strict";
 import { access, readFile, readdir } from "node:fs/promises";
 
@@ -48,6 +49,8 @@ if (productionOriginRequired) {
 assert.match(headers, /script-src 'self'/);
 assert.doesNotMatch(headers, /unsafe-inline/);
 assert.match(headers, /connect-src 'none'/);
+assert.match(headers, /worker-src 'self';/);
+assert.ok(clientFiles.some(path => /batch\.worker-[\w-]+\.js$/.test(path)), "large catalog worker missing");
 assert.equal(clientFiles.some((path) => path.endsWith(".map")), false, "production static assets must not publish source maps");
 
 await Promise.all([
@@ -57,4 +60,6 @@ await Promise.all([
   access(new URL("dist/.openai/hosting.json", projectRoot)),
 ]);
 
+const receipt = await verifyIntegrity();
+process.stdout.write("Verified source and asset SHA-384 " + receipt + "\n");
 process.stdout.write("Cloudflare static-asset artifact validated.\n");

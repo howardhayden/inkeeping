@@ -55,6 +55,7 @@ The authoritative field and capacity definitions are in [Data model](../DATA_MOD
 | Generated staff files | Technical Report, backup, catalog/archive/service exports, operational Markdown | Handoff, recovery, review | Browser Blob until activation | Downloads, filesystems, synchronization/backup, recipients, receiving systems | Plaintext duplication, oversharing, retention sprawl |
 | Public projection | Nonsynthetic open-incident service categories and general status/help content | Draft public service notice | Generated in memory | Download/open/publication destination chosen by operator | Category-level disclosure, accuracy, timing, accessibility |
 | Evaluation evidence | Fixture IDs/digests, steps, pass/fail, environment, defects | Acceptance and reproducibility | Prefer approved external evidence repository | Issue/change/review system | Employee/participant data, recordings, security details, excessive retention |
+| Hosted rooms | Encrypted transfers, random routing tag, timing, directions, sizes and IP addresses | Approved live handoffs | In memory on the relay, retained local copies on participating devices | Cloudflare sees connection metadata. Participants receive the saved workspace. | Role claims cannot verify recipients. Copies may persist. |
 | Platform metadata | IP address, time, hostname, user agent, TLS/cache/security events | Static delivery and platform security | Not in workspace | Cloudflare, DNS/network, GitHub build/deploy systems | Processor terms, logging/retention, administrative access, cross-border processing |
 
 ## Classification method
@@ -158,7 +159,7 @@ Before download or transfer, record the file's classification, purpose, recipien
 
 ## Retention and disposition
 
-Application limits—20 revision bodies, 5,000 audit events, 500 incidents, active/prior saved generations, and other format caps—are engineering bounds, not record series or retention periods. Rotation can remove content needed under a schedule; retained content can outlive a legitimate purpose. The institution must decide both.
+The 25 MiB workspace limit, 5,000 audit events, 500 incidents, active and prior saved generations and format caps are capacity bounds. The institution defines its retention schedule. Use [workspace holds](../HISTORY.md) to flag expiration and plan disposal for independent copies too.
 
 Complete this schedule before non-synthetic use:
 
@@ -213,7 +214,7 @@ Evaluation should include relevant library roles and workflows without asking on
 
 ## Third parties and processors
 
-The public static origin involves Cloudflare and DNS/network infrastructure for ordinary request metadata. GitHub processes repository, pull request, Actions, CodeQL, dependency, artifact, and SBOM information. Hover manages domain registration/DNS delegation as configured. Browsers, operating systems, endpoint tools, approved file storage, receiving products, and collaboration/ticket systems can process data after operator action.
+The [optional Rooms site](../ROOMS.md) uses Cloudflare for encrypted relay traffic. Approve the data class, recipient and transmission route before use. Keep invitation links and replies out of tickets. Campus network controls may require an alternative approved transfer. The public static origin involves Cloudflare and DNS/network infrastructure for ordinary request metadata. GitHub processes repository, pull request, Actions, CodeQL, dependency, artifact, and SBOM information. Hover manages domain registration/DNS delegation as configured. Browsers, operating systems, endpoint tools, approved file storage, receiving products, and collaboration/ticket systems can process data after operator action.
 
 Before production, review actual:
 

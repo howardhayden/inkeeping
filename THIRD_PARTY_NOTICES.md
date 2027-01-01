@@ -1,6 +1,6 @@
 # Third-party notices
 
-The exact dependency graph and license metadata are recorded by `package-lock.json` and the CycloneDX SBOM generated in CI. Production code directly depends only on React and React DOM. Build, test, lint, XML-test, and Cloudflare deployment tools are development dependencies and are not loaded by the deployed application.
+The exact dependency graph and license metadata are recorded by `package-lock.json` and the CycloneDX SBOM generated in CI. The browser runtime directly depends on React and React DOM. The optional private room server uses ws 8.23.4 under the MIT license. Its notice is in `node_modules/ws/LICENSE` in the room package. Build, test, lint, XML-test, and Cloudflare deployment tools are development dependencies and are not loaded by the deployed application.
 
 ## Jost
 

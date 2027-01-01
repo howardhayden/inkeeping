@@ -1,6 +1,8 @@
+import { WorkspaceTools, holdLabel } from "./workspace-tools";
+import { BatchWorkbench } from "./batch-workbench";
 import { deleteLegacySlot, inspectLegacySlotForDeletion, listLegacySlots, reviewLegacySlot, type LegacySlot } from "./legacy-slots";
 import { readLegacyConversion } from "./legacy-conversion";
-import { backupEvidence, openBackupSuccessor } from "./backup-successor";
+import { backupEvidence, openBackupSuccessor, openRenewedBackup } from "./backup-successor";
 import { DiscoveryPreview } from "./discovery-preview";
 import { MARKDOWN_MIME, TECHNICAL_MARKDOWN_FILENAME, PUBLIC_MARKDOWN_FILENAME, makeTechnicalReportMarkdown, makePublicNoticeMarkdown } from "./report-markdown";
 import { LegacyJsonChoice, CustomNoteChoice, ConversionForm, ConvertButton, ConverterContext, FileConverter } from "./metadata-converter";
@@ -9,7 +11,7 @@ import { blankIncidentTemplate, containsSampleData, makeWorkingFile, type Workin
 import { InlineInput, InlineText } from "./inline-value";
 import { ReadingSheet } from "./workspace-guide";
 import { DialogPresence, useDialogLeaving } from "./dialog-presence";
-import { useReadingChange, useQueuePosition } from "./reading-motion";
+import { showInspector, useReadingChange, useQueuePosition } from "./reading-motion";
 import { useDialogDismiss } from "./dialog-dismiss";
 import { apple, draftDestination, plainKey, revealControl } from "./keyboard";
 import { entersReader, ListDivider, WorkspaceWindow, useViewTrail, views, viewJumps, type View } from "./workspace-window";
@@ -19,6 +21,9 @@ import { prepareSearch, type Jump, type SearchHit } from "./workspace-search";
 import { createContext, useCallback, useContext, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   activeRevision,
+  setWorkspaceHold,
+  isHoldExpired,
+  type HoldTier,
   assessActiveEvidence,
   applyArchiveImport,
   applyImport,
@@ -93,6 +98,7 @@ import { makePublicNoticeHtml, makeTechnicalReportHtml, PUBLIC_NOTICE_FILENAME, 
 import { SERVICE_AREAS, SERVICE_RECORD_DEFINITIONS, formatServiceRegister, makeServiceRecord, serviceDefinition, serviceFilename, serviceMime, type ServiceArea, type ServiceFieldDefinition, type ServiceRecord, type ServiceValue } from "./service-register";
 import { consumeWorkspaceBackupReview, makeWorkspaceBackup, reviewWorkspaceBackup, workspaceBackupFilename, WORKSPACE_BACKUP_MIME, type WorkspaceBackupReview } from "./workspace-backups";
 import { pageContaining, paginate, type PageSlice } from "./list-pagination";
+import { changedValues, changeSummary, HISTORY_SETS, indexHistory, type HistorySet } from "./revision-history";
 import { verifyOutputFreshness, type OutputFreshnessLease, type OutputFreshnessMode } from "./output-freshness.ts";
 import { CONTINUITY_ACKNOWLEDGMENT, type ContinuityVerification } from "./continuity-anchor.ts";
 import { EVIDENCE_TIME_BASIS } from "./evidence-authority.ts";
@@ -200,7 +206,7 @@ function focusDestination(id: string) {
   if (id === "workspace-backup-heading" && target.parentElement instanceof HTMLDetailsElement) target.parentElement.open = true;
   const split = target.closest<HTMLElement>(".inspector")?.closest<HTMLElement>(".split-view");
   if (split) {
-    split.dataset.reading = "true";
+    showInspector(split, true);
     const main = document.getElementById("main");
     if (main && matchMedia("(max-width: 920px)").matches) main.scrollTop = 0;
   }
@@ -355,6 +361,7 @@ export function ContinuityLab() {
   const [incidentFilter, setIncidentFilter] = useState("");
   const [incidentQuery, setIncidentQuery] = useState("");
   const [linkedIncident, setLinkedIncident] = useState("");
+  const [historyJump, setHistoryJump] = useState({ id: "", head: "", sequence: 0 });
   const [activeLink, setActiveLink] = useState("");
   const pendingFocus = useRef("");
   const [overviewOrigin, setOverviewOrigin] = useState("");
@@ -366,12 +373,16 @@ export function ContinuityLab() {
   const [selectedIncidentId, setSelectedIncidentId] = useState("");
   const [discoveryOpen, setDiscoveryOpen] = useState(false);
   const [converter, setConverter] = useState<{ source?: FileReview } | null>(null);
+  const [batchFile, setBatchFile] = useState<File>();
+  const [metrics, setMetrics] = useState<{ recordCount: number; lastParseMs: number; format: string }>();
   const [importOpen, setImportOpen] = useState(false);
-  useReadingChange(importOpen && converter ? "convert" : "review", "#import-panel .converter, #import-panel .import-source");
   const [deciding, setDeciding] = useState(false);
   const [fileReview, setReview] = useState<FileReview | null>(null);
   const [conversionOnly, setConversionOnly] = useState(false);
   const review = fileReview && !conversionOnly && "records" in fileReview ? fileReview : null;
+  useReadingChange(converter ? "convert" : deciding ? "decision" : "review",
+    converter ? "#import-panel .converter" : "#import-panel .import-pages", importOpen, "#continue-review");
+  useReadingChange(review?.digest ?? "", "#import-panel .import-review", Boolean(importOpen && review));
   const convertible = fileReview && !conversionError(fileReview) ? fileReview : null;
   const [sourcePackage, setSourcePackage] = useState<File | null>(null);
   const [preservationError, setPreservationError] = useState("");
@@ -473,6 +484,12 @@ export function ContinuityLab() {
 
   const trail = useViewTrail(confirmDraftDiscard, pendingFocus, overviewOrigin);
   const { view, changeView } = trail;
+  // Leave #main's filter to CSS so a quick navigation can still frost
+  // the outgoing view while a newly opened workspace is becoming clear.
+  useReadingChange(String(sessionEpoch), "#main > section", !trail.turning);
+  // A second task chosen inside Services remounts the register without
+  // moving through browser history. Keep that transition inside its pane.
+  useReadingChange(String(registerVisit), ".service-layout", view === "services" && !trail.turning, "#service-register");
   useLayoutEffect(() => {
     const panel = importSheet.current;
     if (!panel || !importOpen) return;
@@ -581,25 +598,29 @@ export function ContinuityLab() {
       return true;
     }
     if (!changeView(next, next === "overview" && overviewOrigin ? overviewOrigin : "main", turn)) return false;
-    if (next === "changes") setLinkedIncident("");
+    if (next === "changes") {
+      setLinkedIncident("");
+      setHistoryJump({ id: "", head: "", sequence: 0 });
+    }
     if (next === "incidents") setActiveLink("");
     return true;
   }
 
-  function choose(item: Jump, findingLabel?: string) {
+  function choose(item: Jump, findingLabel: string | undefined, turn: boolean) {
     if (item.kind === "tool") {
       if (item.id === "discovery-preview") setDiscoveryOpen(true);
       else setConverter({});
     } else if (item.kind === "change") {
       const link = workspace?.changeLinks?.find(candidate => candidate.id === item.id);
       if (!link || busy || (view === "changes" && !confirmDraftDiscard())) return false;
-      if (!changeView("changes", `revision-${link.revisionId}`)) return false;
+      if (!changeView("changes", `revision-${link.revisionId}`, turn)) return false;
       pendingFocus.current = `revision-${link.revisionId}`;
+      setHistoryJump(previous => ({ id: link.revisionId, head: revision?.id ?? "", sequence: previous.sequence + 1 }));
       setLinkedIncident(link.incidentId ?? "");
     } else if (item.kind === "service") {
       const entry = revision?.serviceRecords?.find(record => record.id === item.id);
       if (!entry || busy || (view === "services" && !entryReader.current?.(entry.id))) return false;
-      if (!changeView("services", "service-entry-title")) return false;
+      if (!changeView("services", "service-entry-title", turn)) return false;
       pendingFocus.current = "service-entry-title";
       if (serviceArea !== "all" && serviceArea !== entry.area) setServiceArea(entry.area);
       setServiceId(entry.id);
@@ -607,7 +628,7 @@ export function ContinuityLab() {
       const unit = item.kind === "archive" ? revision?.archiveUnits?.find(entry => entry.id === item.id) : null;
       const schema = item.kind === "archive" ? unit?.schemaId : item.id;
       if (!schema || busy || (view === "archives" && !entryReader.current?.(unit?.id ?? "", schema))) return false;
-      if (!changeView("archives", "archive-entry-title")) return false;
+      if (!changeView("archives", "archive-entry-title", turn)) return false;
       pendingFocus.current = "archive-entry-title";
       setSchemaId(schema);
       setArchiveRecordId(unit?.id ?? "");
@@ -621,14 +642,14 @@ export function ContinuityLab() {
         return true;
       }
       if (view === "services" && !confirmDraftDiscard()) return false;
-      if (!changeView("services", "service-register")) return false;
+      if (!changeView("services", "service-register", turn)) return false;
       pendingFocus.current = "service-register";
       setServiceArea(register.id);
       setServiceId("");
       setRegisterVisit(value => value + 1);
     } else if (item.kind === "view") {
       const page = views.find(v => v.id === item.id);
-      if (!page || !visit(page.id)) return false;
+      if (!page || !visit(page.id, turn)) return false;
     } else {
       const record = item.kind === "record";
       const next = record ? "records" : "incidents";
@@ -638,7 +659,7 @@ export function ContinuityLab() {
       // Opening a finding replaces the inspector, even on the same copy.
       const same = record ? !check && selectedRecord?.id === item.id : selectedIncident?.id === item.id;
       if (next === view && !same && !confirmDraftDiscard()) return false;
-      if (!changeView(next, focus)) return false;
+      if (!changeView(next, focus, turn)) return false;
       pendingFocus.current = focus;
       if (record) {
         if (!visibleRecords.some(r => r.id === item.id)) { setQuery(""); setFormat("All"); }
@@ -656,14 +677,14 @@ export function ContinuityLab() {
   }
 
   const navigate: TriageNavigation = {
-    record(id) {
-      if (!changeView("records", "record-detail-title")) return;
+    record(id, turn) {
+      if (!changeView("records", "record-detail-title", turn)) return;
       if (!visibleRecords.some(record => record.id === id)) { setQuery(""); setFormat("All"); }
       setSelectedFinding("");
       setSelectedRecordId(id);
     },
-    incident(id, linkId) {
-      if (!changeView("incidents", "incident-detail-title")) return;
+    incident(id, linkId, turn) {
+      if (!changeView("incidents", "incident-detail-title", turn)) return;
       if (view === "overview") setOverviewOrigin(`open-${id}`);
       const related = workspace?.incidents.find((item) => item.id === id);
       const continuing = view === "changes" && id === linkedIncident
@@ -673,18 +694,19 @@ export function ContinuityLab() {
       setSelectedIncidentId(id);
       setActiveLink(linkId ?? "");
     },
-    revision(id, incidentId) {
-      if (!changeView("changes", id ? `revision-${id}` : "history-title")) return;
+    revision(id, incidentId, turn) {
+      if (!changeView("changes", id ? `revision-${id}` : "history-title", turn)) return;
+      setHistoryJump(previous => ({ id: id ?? "", head: revision?.id ?? "", sequence: previous.sequence + 1 }));
       setLinkedIncident(incidentId ?? "");
       if (view === "overview") setOverviewOrigin(`node-${overview.stage}`);
     },
-    report(id) {
-      if (changeView("reports", `report-${id}`)) setActiveLink(id);
+    report(id, turn) {
+      if (changeView("reports", `report-${id}`, turn)) setActiveLink(id);
     },
   };
 
-  function openFinding(finding: Finding) {
-    if (!finding.recordId || !changeView("records", `finding-${finding.id}`)) return;
+  function openFinding(finding: Finding, turn: boolean) {
+    if (!finding.recordId || !changeView("records", `finding-${finding.id}`, turn)) return;
     setOverviewOrigin(`open-${finding.id}`);
     if (!visibleRecords.some((item) => item.id === finding.recordId)) { setQuery(""); setFormat("All"); }
     setSelectedFinding(finding.id);
@@ -693,6 +715,7 @@ export function ContinuityLab() {
 
   function replaceSession(next: Workspace, local: ActiveLocalSession | null, hasUnsavedChanges: boolean, keepSelection = false) {
     if (!keepSelection && (!local || local.id !== activeLocal?.id)) {
+      setMetrics(undefined);
       setLastSearch(null);
       trail.forget();
       setServiceArea("all");
@@ -775,6 +798,7 @@ export function ContinuityLab() {
     pendingFocus.current = "import-command";
     setDeciding(false);
     setImportOpen(false);
+    setBatchFile(undefined);
   }
   const importEvents = useDialogDismiss(closeImport, busy);
 
@@ -793,22 +817,38 @@ export function ContinuityLab() {
     void handleFile(files[0]);
   }
 
-  async function handleFile(file: File | undefined) {
+  async function handleFile(file: File | undefined, fromBatch = false) {
     if (!file || busy || !mayLeaveReview()) return;
     setNotice("");
     setDeciding(false);
     pendingFocus.current = "import-title";
     setSourcePackage(null);
     setPreservationError("");
+    if (!fromBatch) {
+      const large = /\.(?:mrc|kbart)$/i.test(file.name) ||
+        (file.size > 5 * 1024 * 1024 && /\.(?:csv|tsv|mrk|mrc\.txt)$/i.test(file.name));
+      setBatchFile(large ? file : undefined);
+      if (large) { setReview(null); return; }
+    }
     setReview(null);
     await runBusy(async () => {
+      const started = performance.now();
       // A generic drop may be a finding aid. Keep the archive review for
       // conversion and preservation only. Catalog admission stays separate.
       const catalog = await prepareSourceImport(file, "catalog");
+      if (!fromBatch && /\.(?:csv|tsv|mrk|mrc\.txt)$/i.test(file.name) && catalog.review.blocked &&
+        catalog.review.findings.some(f => /Delimited record limit exceeded|MARC mnemonic exceeds 1,000/.test(f.detail))) {
+        setBatchFile(file);
+        return;
+      }
       const compatible = await readLegacyConversion(file, catalog.review);
       const archive = mayBeArchive(file, compatible) ? await prepareSourceImport(file, "archive") : null;
       const prepared = archive && !archive.review.blocked ? archive : catalog;
       const legacy = prepared === catalog && compatible !== catalog.review && !conversionError(compatible);
+      if (!fromBatch) setMetrics({
+        lastParseMs: Math.round(performance.now() - started), format: prepared.review.format,
+        recordCount: "records" in prepared.review ? prepared.review.records.length : prepared.review.units.length,
+      });
       setConversionOnly(legacy);
       setReview(legacy ? compatible : prepared.review);
       setSourcePackage(prepared.packageFile);
@@ -829,20 +869,22 @@ export function ContinuityLab() {
       setReview(null);
       setDeciding(false);
       pendingFocus.current = "import-command";
+      setBatchFile(undefined);
       setImportOpen(false);
     });
   }
 
-  async function resetWorkspace(sample: boolean, stayInView = false) {
+  async function resetWorkspace(sample: boolean, stayInView = false, turn = false) {
     const sessionHasChanges = dirty || hasWorkspaceContent(workspace);
     if (!confirmDraftDiscard(sample ? "Replace the current working copy with Sample data? Current changes will be lost." : "Start a blank working copy? Current changes will be lost.", sessionHasChanges)) return;
     await runBusy(async () => {
       const next = sample ? await createFixtureWorkspace() : await createBlankWorkspace();
       replaceSession(next, null, sample);
       if (sample) {
+        setBatchFile(undefined);
         setImportOpen(false);
         pendingFocus.current = "main";
-        if (!stayInView) changeView("overview");
+        if (!stayInView) changeView("overview", "main", turn);
       }
       setNotice("");
     });
@@ -850,7 +892,7 @@ export function ContinuityLab() {
 
   // Writing a generation and reopening it are separate operations. Once the
   // write commits, retire the old token and proof even if the read fails.
-  async function reconcileSavedCopy(next: Workspace, manifest: LocalWorkspaceManifest, message: string) {
+  async function reconcileSavedCopy(next: Workspace, manifest: LocalWorkspaceManifest, message: string, keepSelection = false) {
     let continuity: SessionContinuity = {
       status: "unconfirmed",
       reason: "Save committed, but the current generation could not be confirmed. Reopen it before relying on it.",
@@ -863,7 +905,7 @@ export function ContinuityLab() {
         confirmed = true;
       }
     } catch { /* Keep the committed token and withhold prior proof. */ }
-    replaceSession(next, { id: manifest.id, token: manifest.token, savedAt: manifest.savedAt, continuity, independentReceipt: null, externalContinuity: missingExternalContinuity(), externalProof: null }, false);
+    replaceSession(next, { id: manifest.id, token: manifest.token, savedAt: manifest.savedAt, continuity, independentReceipt: null, externalContinuity: missingExternalContinuity(), externalProof: null }, false, keepSelection);
     await refreshAfterWrite(confirmed ? message : `“${manifest.name}” · ${continuity.reason}`, confirmed);
   }
 
@@ -1010,6 +1052,7 @@ export function ContinuityLab() {
       if (activeLocal?.id === id && workspace) {
         sessionVersion.current += 1;
         setActiveLocal(null);
+        setSessionEpoch(epoch => epoch + 1);
         setDirty(true);
       }
       await refreshAfterWrite(`Deleted “${manifest.name}” from browser-local storage. Exported files, if any, were not affected.`);
@@ -1022,6 +1065,7 @@ export function ContinuityLab() {
       await clearLocalWorkspaces();
       sessionVersion.current += 1;
       setActiveLocal(null);
+      setSessionEpoch(epoch => epoch + 1);
       setDirty(true);
       await refreshAfterWrite("All saved workspaces were deleted. The open session was left unchanged.");
     });
@@ -1057,13 +1101,16 @@ export function ContinuityLab() {
         updateSession(next, `Backup ${disposition.decision === "withdraw" ? "withdrawal" : "rejection"} recorded in this tab. Your records are unchanged.`);
       });
     }
+    const renew = isHoldExpired(reviewedWorkspace);
+    if (renew && !confirm(`This backup’s ${reviewedWorkspace.holdTier} hold expired. Renew it for the same duration starting now? Only continue if your retention policy allows it. The original file stays unchanged.`)) return false;
     const full = reviewedWorkspace.audit.length >= MAX_AUDIT_EVENTS;
     if (full) {
       if (!confirmDraftDiscard("Start an unverified successor from this backup? Its audit log is full. The new log references the original terminal hash. Keep the original file for the complete history. Unsaved changes in this tab will be lost. Saved workspaces stay intact.", true, dispositionId)) return false;
     } else if (!confirmDraftDiscard("Open this backup in place of the current session? Unsaved work in this tab will be lost. Saved workspaces stay intact. The backup opens as an unverified copy. Saving it does not verify its contents.", true, dispositionId)) return false;
     const expectedSessionVersion = sessionVersion.current;
     return runBusy(async () => {
-      const next = full ? await openBackupSuccessor(reviewed, disposition) : await recordEvidenceDisposition(reviewedWorkspace, evidence, disposition, "Open workspace backup as unverified evidence", {
+      const next = renew ? await openRenewedBackup(reviewed, disposition)
+        : full ? await openBackupSuccessor(reviewed, disposition) : await recordEvidenceDisposition(reviewedWorkspace, evidence, disposition, "Open workspace backup as unverified evidence", {
         outcome: "applied",
         reason: "workspace-backup-opened",
         detail: "The reviewed backup replaced the working session as unverified evidence; it did not become authoritative.",
@@ -1080,18 +1127,65 @@ export function ContinuityLab() {
     return <main className="loading-state"><p role="status">{notice || "Loading workspace…"}</p></main>;
   }
 
+  // Team writes share the named-save fence and retire any previous external proof.
+  async function storeTeamUpdate(next: Workspace, expected: Workspace) {
+    if (expected !== workspace || dirty || activeLocalStale || draftEditors.current.size || storageQuarantined.current ||
+        operationActive.current || isHoldExpired(expected)) throw new Error("The open copy changed. Save local work and review the handoff again.");
+    operationActive.current = true;
+    setBusy(true);
+    try {
+      const saved = activeLocal ? await saveLocalWorkspace(activeLocal.id, next, activeLocal.token)
+        : await createLocalWorkspace(next);
+      await reconcileSavedCopy(next, saved, "Saved an unverified team update in this browser.", true);
+      return { id: saved.id, token: saved.token };
+    } finally { operationActive.current = false; setBusy(false); }
+  }
+
+  async function changeHold(tier: HoldTier) {
+    if (!workspace || operationActive.current || activeLocalStale) throw new Error("Reopen the latest saved copy before changing its hold.");
+    if (tier === "session" && activeLocal && !confirm("Work in this tab only? The previous named copy stays in this browser under its existing hold.")) throw new Error("No change. The named workspace remains open.");
+    operationActive.current = true;
+    setBusy(true);
+    try {
+      const next = await setWorkspaceHold(workspace, tier);
+      if (activeLocal && tier !== "session") {
+        const manifest = await saveLocalWorkspace(activeLocal.id, next, activeLocal.token);
+        await reconcileSavedCopy(next, manifest, "Hold updated in this browser.");
+      } else {
+        if (activeLocal) { setActiveLocal(null); setSessionEpoch(value => value + 1); }
+        updateSession(next, tier === "session" ? "Session only. Export an archive before closing this tab to keep a copy." : "Hold updated in this tab.");
+      }
+    } finally { operationActive.current = false; setBusy(false); }
+  }
+
+  async function closeExpired(remove: boolean) {
+    if (!workspace || !isHoldExpired(workspace) || operationActive.current) return;
+    if (remove && !confirm("Purge this workspace, including its local history and any waiting team updates? This cannot be undone.")) return;
+    if (!confirmDraftDiscard("Discard unfinished work and close this locked copy?", Boolean(!remove && dirty))) return;
+    operationActive.current = true;
+    setBusy(true);
+    try {
+      const next = await createBlankWorkspace();
+      if (remove && activeLocal) await deleteLocalWorkspace(activeLocal.id, activeLocal.token);
+      setImportOpen(false); setBatchFile(undefined); setConverter(null);
+      setWorkspaceOpen(null); setDiscoveryOpen(false); setJumpOpen(false);
+      replaceSession(next, null, false);
+      await refreshAfterWrite(remove ? "Purged the local workspace." : "Closed the locked copy.");
+    } finally { operationActive.current = false; setBusy(false); }
+  }
+
   const backToQueue = overview.stage && <button className="chain-action back-to-queue" type="button"
-    onClick={() => changeView("overview", overviewOrigin || (overview.expanded ? `node-${overview.stage}` : "attention-title"))}>
+    onClick={event => changeView("overview", overviewOrigin || (overview.expanded ? `node-${overview.stage}` : "attention-title"), event.detail > 0)}>
     Back to {STAGE_NAME[overview.stage]}
   </button>;
   const emptyCopy = !activeLocal && !dirty && !hasWorkspaceContent(workspace);
   const starting = view === "overview" && emptyCopy;
   const canResume = emptyCopy && !hasDraftChanges && localWorkspaces.length > 0;
   const showSaved = () => { if (!busy) setWorkspaceOpen("resume"); };
-  function manageWorkspaces() {
+  function manageWorkspaces(event: React.MouseEvent<HTMLButtonElement>) {
     setWorkspaceOpen(null);
     if (view === "reports") pendingFocus.current = "local-workspaces-title";
-    else changeView("reports", "local-workspaces-title");
+    else changeView("reports", "local-workspaces-title", event.detail > 0);
   }
   const issue = activeLocalStale ? "The saved copy changed or was removed. Check Local workspaces before continuing."
     : storageInspection?.quarantine.length ? "Saving is paused. Review the storage problem in Local workspaces."
@@ -1109,6 +1203,10 @@ export function ContinuityLab() {
     : stateLabel;
   function showWorkspace() {
     if (busy) return;
+    if (workspace?.holdTier === "session" && !hasDraftChanges) {
+      setNotice("Session only. Use Team → Hold to export an archive or change the hold before saving.");
+      return;
+    }
     setDraftTarget(hasDraftChanges ? draftDestination() : null);
     setWorkspaceOpen(hasDraftChanges ? "draft" : "save");
   }
@@ -1142,6 +1240,9 @@ export function ContinuityLab() {
       onWorkspace={showWorkspace} onJump={() => setJumpOpen(true)}
       importButton={importButtonRef} importOpen={importOpen}
       onImport={() => { pendingFocus.current = "import-title"; setImportOpen(true); }}
+      tools={<WorkspaceTools key={sessionEpoch} workspace={workspace} desk={activeLocal} view={view} metrics={metrics}
+        paused={busy || dirty || hasDraftChanges || activeLocalStale || Boolean(storageInspection) || auditState !== "valid" || importOpen || Boolean(workspaceOpen)}
+        drafting={hasDraftChanges} blank={emptyCopy} busy={busy} save={storeTeamUpdate} onHold={changeHold} onPurge={closeExpired} />}
       status={status} identity={
         <div className="brand-block">
           <BrandMark />
@@ -1158,7 +1259,7 @@ export function ContinuityLab() {
             {localWorkspaces.map(item => <li key={item.id}>
               <button type="button" className="chain-action" disabled={busy} onClick={() => openNamedWorkspace(item.id)}>
                 <span><span className="sr-only">Open saved workspace </span><bdi>{item.name}</bdi></span>
-                <small>Saved <time dateTime={item.savedAt}>{formatTime(item.savedAt)}</time></small>
+                <small>Saved <time dateTime={item.savedAt}>{formatTime(item.savedAt)}</time>{item.expiresAt ? " · Hold " + holdLabel(item) : ""}</small>
               </button>
             </li>)}
           </ul>
@@ -1174,7 +1275,7 @@ export function ContinuityLab() {
         onManage={manageWorkspaces} />}</DialogPresence>
       <DialogPresence>{jumpOpen && <QuickOpen items={destinations} memory={lastSearch} onRemember={setLastSearch} onChoose={choose} onDismiss={() => setJumpOpen(false)} />}</DialogPresence>
 
-      {starting && !importOpen && <input ref={fileRef} type="file" hidden accept={conversionFileTypes}
+      {starting && !importOpen && <input ref={fileRef} type="file" hidden accept={conversionFileTypes + ",.kbart,.mrc"}
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
@@ -1194,7 +1295,7 @@ export function ContinuityLab() {
               : <button className="icon-button" type="button" disabled={busy} onClick={closeImport} aria-label="Close import panel">×</button>}
           </div>
           {converter && <ConversionForm initial={converter.source} />}
-          <div hidden={Boolean(converter)}>
+          <div className="import-pages" hidden={Boolean(converter)}>
           <ReviewAnnouncements label="Import review" busy={busy} summary={review?.summary ?? ""} blocked={review?.blocked ?? false} />
           {notice && <p role="status" className="field-help">{notice}</p>}
           <div hidden={deciding}>
@@ -1202,12 +1303,13 @@ export function ContinuityLab() {
               <label className="choose-file">
                 <span>{fileReview ? "Choose another file…" : "Choose a file…"}</span>
                 <input type="file" aria-label="Choose library data" aria-describedby="import-formats"
-                  accept={conversionFileTypes} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void handleFile(file); }} disabled={busy} />
+                  accept={conversionFileTypes + ",.kbart,.mrc"} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void handleFile(file); }} disabled={busy} />
               </label>
               <span>{busy ? "Working…" : "or drop a file here"}</span>
-              <button className="secondary-button" type="button" onClick={() => resetWorkspace(true)} disabled={busy}>Sample data</button>
+              <button className="secondary-button" type="button" onClick={event => resetWorkspace(true, false, event.detail > 0)} disabled={busy}>Sample data</button>
             </div>
             {!convertible && <ConvertButton inReview disabled={busy} />}
+            <BatchWorkbench file={batchFile} disabled={busy} onReview={selection => void handleFile(selection, true)} onParsed={setMetrics} />
             <details className="import-formats"><summary id="import-formats">Supported formats</summary><p>MARCXML, MARC mnemonic, Dublin Core, MODS, IN KEEPING JSON, CSL-JSON, JSON-LD, RIS, BibTeX, CSV, and TSV. You can also convert an archival file here. To add it to the workspace, use Archives.</p></details>
             {review && <ImportReviewCard key={`${review.digest}:${review.filename}`} review={review} />}
             {fileReview && conversionOnly && <p role="status" className="field-help">
@@ -1255,9 +1357,9 @@ export function ContinuityLab() {
         {view === "overview" && (
           <Overview key={sessionEpoch} paused={flowPaused} onPause={setFlowPaused} workspace={workspace} findings={findings} state={overview} origin={overviewOrigin}
             onState={(next) => { setOverviewOrigin(""); setOverview(next); }} navigate={navigate} onOpenFinding={openFinding}
-            canStart={starting} onDiscovery={() => setDiscoveryOpen(true)} onServices={() => visit("services", true)}
+            canStart={starting} onDiscovery={() => setDiscoveryOpen(true)} onServices={event => visit("services", event.detail > 0)}
             onSample={() => resetWorkspace(true)} onImport={() => fileRef.current?.click()}
-            onResume={canResume ? showSaved : undefined} onEarlier={() => changeView("reports", "workspace-backup-heading")} />
+            onResume={canResume ? showSaved : undefined} onEarlier={event => changeView("reports", "workspace-backup-heading", event.detail > 0)} />
         )}
         {view === "records" && (
           <RecordsView onDiscovery={() => setDiscoveryOpen(true)} key={findingVisit} backToQueue={backToQueue}
@@ -1286,12 +1388,12 @@ export function ContinuityLab() {
             onUpdate={(recordId, patch) => runBusy(async () => {
               updateSession(await updateCatalogRecord(workspace, recordId, patch), "Updated this copy only. The library catalog is unchanged.");
             })}
-            onCreateIncident={async (finding) => {
+            onCreateIncident={async (finding, turn) => {
               await runBusy(async () => {
                 const next = await createIncidentFromFinding(workspace, finding);
                 const created = next.incidents.at(-1);
                 updateSession(next, "Incident created in this tab.");
-                if (created) navigate.incident(created.id);
+                if (created) navigate.incident(created.id, undefined, turn);
               });
             }}
           />
@@ -1344,7 +1446,8 @@ export function ContinuityLab() {
         )}
         {view === "changes" && (
           <ChangesView
-            key={revision.id}
+            key={`${revision.id}:${historyJump.sequence}`}
+            initialRevision={historyJump.head === revision.id ? historyJump.id : ""}
             workspace={workspace}
             config={revision.config}
             busy={busy}
@@ -1439,7 +1542,7 @@ const fileDrag = {
 function SaveSheet({ savedName, sample, issue, unfinished, busy, dirty, message, draftTarget, onSave, onManage, onClose }: {
   draftTarget: HTMLElement | null;
   savedName: string; sample: boolean; issue: string; unfinished: boolean; busy: boolean; dirty: boolean;
-  message: string; onSave: (name: string) => Promise<boolean | undefined>; onClose: () => void; onManage: () => void;
+  message: string; onSave: (name: string) => Promise<boolean | undefined>; onClose: () => void; onManage: React.MouseEventHandler<HTMLButtonElement>;
 }) {
   const [name, setName] = useState("");
   const [failed, setFailed] = useState(false);
@@ -1463,7 +1566,7 @@ function SaveSheet({ savedName, sample, issue, unfinished, busy, dirty, message,
     </>}
     {!unfinished && (!savedName ? <p className="sheet-lead">Closing this tab loses this copy.{!issue && <> After saving, return through <strong>Saved workspaces</strong> in this browser profile.</>}</p>
       : dirty ? <p className="sheet-lead">Closing this tab loses your latest changes. Saving updates the browser copy and clears its previous verification.{!sample && " Check it again for a verified export."}</p>
-      : !issue && <p className="sheet-lead">Reopen this copy from <strong>Saved workspaces</strong> in the same browser profile. Other devices won’t see it.</p>)}
+      : !issue && <p className="sheet-lead">Reopen this copy from <strong>Saved workspaces</strong> in the same browser profile. Other devices need a handoff through Team or a backup file.</p>)}
     {canSave && <form onSubmit={async event => {
       event.preventDefault();
       if (busy) return;
@@ -1503,9 +1606,9 @@ function SaveSheet({ savedName, sample, issue, unfinished, busy, dirty, message,
 
 function Overview({ workspace, findings, navigate, onOpenFinding, state, origin, onState, canStart, onDiscovery, onSample, onImport, onServices, onResume, onEarlier, paused, onPause }: {
   paused: boolean; onPause: (value: boolean) => void;
-  canStart: boolean; onDiscovery: () => void; onServices: () => void; onSample: () => void; onImport: () => void; onResume?: () => void; onEarlier: () => void;
+  canStart: boolean; onDiscovery: () => void; onServices: React.MouseEventHandler<HTMLButtonElement>; onSample: () => void; onImport: () => void; onResume?: () => void; onEarlier: React.MouseEventHandler<HTMLButtonElement>;
   workspace: Workspace; findings: Finding[]; navigate: TriageNavigation;
-  onOpenFinding: (finding: Finding) => void; origin: string; state: OverviewState; onState: (next: OverviewState) => void;
+  onOpenFinding: (finding: Finding, turn: boolean) => void; origin: string; state: OverviewState; onState: (next: OverviewState) => void;
 }) {
   const { stage, page } = state;
   const [hasEarlierSlots, setHasEarlierSlots] = useState(false);
@@ -1556,7 +1659,7 @@ function Overview({ workspace, findings, navigate, onOpenFinding, state, origin,
     ["finding", "Findings", issues.length],
     ["incident", "Incidents", incidents.length],
   ] as const;
-  useReadingChange(`${stage}:${kind}`, ".queue-list, .queue-empty");
+  useReadingChange(`${stage}:${kind}:${page}`, ".queue-list, .queue-empty");
   const { panel, rememberPosition } = useQueuePosition(state);
   function updateQueue(next: OverviewState) {
     if (!state.expanded) rememberPosition();
@@ -1582,7 +1685,7 @@ function Overview({ workspace, findings, navigate, onOpenFinding, state, origin,
       }}>
       <summary>System chain</summary>
       <SystemChain revision={revision} counts={{ findings: findings.length, errors: findings.filter(f => f.severity === "error").length, incidents: open.length }} paused={paused} onPause={onPause} data={data} selected={stage} welcome={canStart}
-        onSelect={selectStage} onChange={item => navigate.revision(item.id)} />
+        onSelect={selectStage} onChange={(item, turn) => navigate.revision(item.id, undefined, turn)} />
     </details>
   );
   if (canStart) return (
@@ -1645,7 +1748,8 @@ function Overview({ workspace, findings, navigate, onOpenFinding, state, origin,
             const status = row.type === "incident" ? row.item.state : row.item.severity;
             return <button className="plain-row" type="button" data-blocked={rank[entry.severity] === 0} key={entry.id} id={`open-${entry.id}`}
               data-returned={origin === `open-${entry.id}`} data-at={row.stage}
-              onClick={() => row.type === "incident" ? navigate.incident(entry.id) : onOpenFinding(row.item)}>
+              onClick={event => row.type === "incident" ? navigate.incident(entry.id, undefined, event.detail > 0)
+                : onOpenFinding(row.item, event.detail > 0)}>
               <span className="row-title">
                 <strong>{row.type === "incident" ? row.item.title : row.item.label}</strong>
                 <span className="row-subject">{stage ? (row.type === "incident" ? row.item.nextAction : row.item.detail) :
@@ -1695,8 +1799,11 @@ function ServicesView({ entryReader, area, setArea, selectedId, setSelectedId, r
     : requestedPagination.page;
   const pagination = paginate(visible, effectivePage);
   const selectedDefinition = selected ? serviceDefinition(selected.kind) : null;
-  useReadingChange(selected?.id ?? "", ".service-stage");
-  useReadingChange(area, ".service-record-list");
+  const compact = matchMedia("(max-width: 920px)").matches;
+  useReadingChange(selected?.id ?? "", ".service-stage", !compact, "#service-entry-title");
+  useReadingChange(reading ? selected?.id ?? "" : "list", ".service-layout", compact,
+    "#service-entry-title, .service-row.selected");
+  useReadingChange(`${area}:${pagination.page}`, ".service-record-list", !compact || !reading);
   const [savedFocus, setSavedFocus] = useState<{ id: string; property: string | null } | null>(null);
   useImperativeHandle(entryReader, () => id => {
     // An empty ID reveals the current register. Its selected record stays
@@ -2074,7 +2181,12 @@ function ArchivesView({ entryReader, recordId, setRecordId, selectedId, setSelec
   const [panel, setPanel] = useState<"schema" | "record" | "new-schema" | "new-record" | "import">(record ? "record" : "schema");
   const [reading, setReading] = useState(Boolean(record || selectedId));
   const current = !selected && panel !== "import" ? "new-schema" : panel;
-  useReadingChange(`${current}:${selected?.id}:${record?.id}`, ".schema-stage");
+  const compact = matchMedia("(max-width: 920px)").matches;
+  const entryKey = `${current}:${selected?.id}:${record?.id}`;
+  useReadingChange(entryKey, ".schema-stage", !compact, "h2[data-archive-focus]");
+  useReadingChange(reading ? entryKey : "list", ".archive-layout", compact,
+    "h2[data-archive-focus], .schema-index .selected");
+  useReadingChange(archiveReview?.digest ?? "", ".archive-review", Boolean(archiveReview));
   useImperativeHandle(entryReader, () => (id, schema) => {
     if (archiveImportBusy) return false;
     const nextPanel = id ? "record" : "schema";
@@ -2676,7 +2788,7 @@ function ReaderControls({ name }: { name: "Records" | "Incidents" }) {
     <button type="button" className="chain-action return-list" onClick={event => {
       const split = event.currentTarget.closest<HTMLElement>(".split-view");
       if (!split) return;
-      delete split.dataset.reading;
+      showInspector(split, false);
       const main = document.getElementById("main");
       if (main) main.scrollTop = 0;
       const row = split.querySelector<HTMLButtonElement>(".record-row.selected");
@@ -2725,7 +2837,7 @@ function RecordsView({ onDiscovery, backToQueue, busy, incidentActions, reasons,
   onFormat: (value: string) => void;
   onSelect: (id: string) => void;
   onUpdate: (recordId: string, patch: CatalogRecordPatch) => Promise<boolean>;
-  onCreateIncident: (finding: ReturnType<typeof checkRecords>[number]) => Promise<void>;
+  onCreateIncident: (finding: ReturnType<typeof checkRecords>[number], turn: boolean) => Promise<void>;
 }) {
   const [page, setPage] = useState(() => pageContaining(records, (record) => record.id === selectedId));
   const { confirmDiscard } = useContext(DraftGuardContext);
@@ -2744,7 +2856,7 @@ function RecordsView({ onDiscovery, backToQueue, busy, incidentActions, reasons,
     return repeated;
   }, [records]);
   useReadingChange(selected?.id ?? "", ".records-view .inspector");
-  useReadingChange(format, ".records-view .record-list");
+  useReadingChange(`${format}:${pagination.page}`, ".records-view .record-list");
   const selectedFindings = findings.filter((finding) => selected && affectedIds(finding).includes(selected.id));
   return (
     <section aria-labelledby="records-title" className="case-view records-view">
@@ -2758,7 +2870,7 @@ function RecordsView({ onDiscovery, backToQueue, busy, incidentActions, reasons,
             }} />
             <label><span>Format</span><select value={format} onChange={(event) => { if (!confirmDiscard()) return; setPage(0); onFormat(event.target.value); }}>{formats.map((item) => <option key={item}>{item}</option>)}</select></label>
           </div>
-          <div className="record-list" aria-label="Record results">
+          <div className="record-list" role="group" aria-label="Record results">
             {records.length === 0 ? <Empty label="No matching records." /> : pagination.items.map((record) => {
               const recordFindings = findings.filter((finding) => affectedIds(finding).includes(record.id));
               return (
@@ -2857,14 +2969,14 @@ function RelatedIncidents({ recordId, incidents, navigate }: { recordId: string;
   const related = incidents.filter(item => item.recordId === recordId);
   if (!related.length) return null;
   const link = (item: Incident) => <button type="button" className="chain-action related-case" key={item.id}
-    onClick={() => navigate.incident(item.id)} title={item.title} aria-label={`Incident ${item.id} · ${item.title} · ${item.state}`}>
+    onClick={event => navigate.incident(item.id, undefined, event.detail > 0)} title={item.title} aria-label={`Incident ${item.id} · ${item.title} · ${item.state}`}>
     {related.length === 1 ? `Incident ${item.id}` : `${item.id} · ${item.title}`}{item.state === "resolved" && " · resolved"}
   </button>;
   return related.length === 1 ? link(related[0])
     : <details className="related-cases"><summary>Incidents ({related.length})</summary>{related.map(link)}</details>;
 }
 
-function RecordInspector({ incidentActions, busy, record, findings, outputGate, onCreateIncident, onUpdate, onRelated, selectedFinding }: { incidentActions: React.ReactNode; busy: boolean; selectedFinding: string; onRelated: (id: string, findingId: string) => void; record: CatalogRecord; findings: ReturnType<typeof checkRecords>; outputGate: OutputGate; onCreateIncident: (finding: ReturnType<typeof checkRecords>[number]) => Promise<void>; onUpdate: (recordId: string, patch: CatalogRecordPatch) => Promise<boolean> }) {
+function RecordInspector({ incidentActions, busy, record, findings, outputGate, onCreateIncident, onUpdate, onRelated, selectedFinding }: { incidentActions: React.ReactNode; busy: boolean; selectedFinding: string; onRelated: (id: string, findingId: string) => void; record: CatalogRecord; findings: ReturnType<typeof checkRecords>; outputGate: OutputGate; onCreateIncident: (finding: ReturnType<typeof checkRecords>[number], turn: boolean) => Promise<void>; onUpdate: (recordId: string, patch: CatalogRecordPatch) => Promise<boolean> }) {
   const [exchangeFormat, setExchangeFormat] = useState<ExchangeFormat>("dublin-core");
   const [outputError, setOutputError] = useState("");
   const verifyFreshness = useArtifactFreshness();
@@ -2893,7 +3005,7 @@ function RecordInspector({ incidentActions, busy, record, findings, outputGate, 
           {finding.recordIds && <RelatedRecords ids={finding.recordIds} issue={finding.label} current={record.id}
             onChoose={(id) => onRelated(id, finding.id)} />}
           <button className="chain-action" type="button" aria-label={`Create incident for ${finding.label} · ${record.id}`}
-            onClick={() => { if (confirmDiscard()) void onCreateIncident({ ...finding, recordId: record.id }); }}>Create incident</button>
+            onClick={event => { if (confirmDiscard()) void onCreateIncident({ ...finding, recordId: record.id }, event.detail > 0); }}>Create incident</button>
         </div>
       </div>
     );
@@ -3087,7 +3199,7 @@ function IncidentsView({ backToQueue, titles, incidents, reasons, allCount, reco
     : requestedPagination.page;
   const pagination = paginate(incidents, effectivePage);
   useReadingChange(selected?.id ?? "", ".incident-view .inspector");
-  useReadingChange(stage, ".incident-view .record-list");
+  useReadingChange(`${stage}:${pagination.page}`, ".incident-view .record-list");
   return (
     <section aria-labelledby="incidents-title" className="case-view incident-view">
       <h1 className="sr-only" id="incidents-title">Incidents</h1>
@@ -3102,7 +3214,7 @@ function IncidentsView({ backToQueue, titles, incidents, reasons, allCount, reco
               if (confirmDiscard()) { setPage(0); onStage(event.target.value); }
             }}><option value="">All stages</option>{STAGES.map((item) => <option key={item} value={item}>{STAGE_NAME[item]}</option>)}<option value="unassigned">Unassigned</option></select></label>
           </div>
-          <div className="record-list" aria-label="Incident results">
+          <div className="record-list" role="group" aria-label="Incident results">
             {incidents.length === 0 ? <Empty label={allCount ? "No matching incidents." : "No incidents."} /> : pagination.items.map((incident) => <button className={selected?.id === incident.id ? "record-row selected" : "record-row"} type="button" key={incident.id} onClick={event => {
               if (selected?.id !== incident.id && confirmDiscard()) onSelect(incident.id);
               else if (selected?.id !== incident.id) return;
@@ -3122,11 +3234,11 @@ function IncidentsView({ backToQueue, titles, incidents, reasons, allCount, reco
               <span>{incidentStage(selected) ? STAGE_NAME[incidentStage(selected)!] : "Stage unassigned"}</span></div>
             <span hidden id="incident-time">Last recorded in this copy {formatTime(selected.updatedAt)}. No live check.</span>
             <h2 tabIndex={-1} id="incident-detail-title" aria-describedby="incident-context incident-time list-return-help">{selected.title}</h2>
-            {catalogItem && <button className="chain-action case-source" type="button" onClick={() => navigate.record(catalogItem.id)}>
+            {catalogItem && <button className="chain-action case-source" type="button" onClick={event => navigate.record(catalogItem.id, event.detail > 0)}>
               <bdi>{catalogItem.title || catalogItem.id}</bdi><span className="sr-only"> · Open record {catalogItem.id}</span>
             </button>}
             <InspectorSections label="Incident sections" editLabel="Update incident"
-              command={<button type="button" className="secondary-button" onClick={() => navigate.revision("", selected.id)}>Link a change</button>}
+              command={<button type="button" className="secondary-button" onClick={event => navigate.revision("", selected.id, event.detail > 0)}>Link a change</button>}
               editor={(close, editing, open) => <IncidentUpdateForm key={`${selected.id}:${selected.updatedAt}`} incident={selected} busy={busy} onUpdate={onUpdate} onClose={close} editing={editing} open={open} />}
               sections={[
                 { name: "Timeline", content: <>
@@ -3203,7 +3315,7 @@ function RecordComparison({ record }: { record: CatalogRecord }) {
 function RecordBlocks({ input, output, inputMeta, outputMeta }: { input: RecordElement[]; output: RecordElement[]; inputMeta: string; outputMeta: string }) {
   const id = useId().replace(/:/g, "");
   return (
-    <div className="record-comparison" aria-label="Original input and new output">
+    <div className="record-comparison" role="group" aria-label="Original input and new output">
       <RecordBlock id={`${id}-input`} title="Original input" meta={inputMeta} elements={input} empty="No source elements were supplied." />
       <RecordBlock id={`${id}-output`} title="New output" meta={outputMeta} elements={output} empty="No output elements were produced." />
     </div>
@@ -3290,32 +3402,52 @@ function ChangeLinkForm({ revision, stages, incidents, initialIncident, busy, on
   );
 }
 
-function ChangesView({ workspace, config, busy, navigate, initialIncident, onExitLinking, onSave, onRollback, onLink, onUnlink }: {
-  workspace: Workspace; config: LabConfig; busy: boolean; navigate: TriageNavigation; initialIncident: string; onExitLinking: () => void;
+function ChangesView({ workspace, config, busy, navigate, initialRevision, initialIncident, onExitLinking, onSave, onRollback, onLink, onUnlink }: {
+  workspace: Workspace; config: LabConfig; busy: boolean; navigate: TriageNavigation; initialRevision: string; initialIncident: string; onExitLinking: () => void;
   onSave: (config: LabConfig) => Promise<void>; onRollback: (id: string) => Promise<void>;
   onLink: LinkHandler; onUnlink: (link: ChangeLink) => Promise<boolean>;
 }) {
   const [editing, setEditing] = useState("");
+  const [scope, setScope] = useState<HistorySet | "">("");
+  const [recordId, setRecordId] = useState("");
+  const [page, setPage] = useState(() => pageContaining([...workspace.revisions].reverse(), item => item.id === initialRevision, 30));
   useReadingChange(editing, ".change-inspector");
+  useReadingChange(`${scope}:${page}`, ".revision-pages");
   const returnFocus = useRef("");
   useLayoutEffect(() => {
     if (busy || !returnFocus.current) return;
     focusDestination(returnFocus.current);
     returnFocus.current = "";
-  }, [busy, editing, workspace.changeLinks, initialIncident]);
+  }, [busy, editing, workspace.changeLinks, initialIncident, page]);
   const links = workspace.changeLinks ?? [];
   const retired = links.filter((link) => link.retired);
   const target = workspace.incidents.find((item) => item.id === initialIncident);
   const associated = target && links.some(link => link.incidentId === target.id);
-  const history = useMemo(() => workspace.revisions.map((revision, index) => ({
-    revision, ...revisionDelta(revision, workspace.revisions[index - 1]),
-  })).reverse(), [workspace.revisions]);
+  const indexed = useMemo(() => scope ? indexHistory(workspace.revisions, scope) : null, [workspace.revisions, scope]);
+  const history = useMemo(() => {
+    const query = recordId.trim();
+    const matches = (id: string) => indexed?.ids.has(query) ? id === query : id.toLowerCase().includes(query.toLowerCase());
+    const suggestions = indexed ? [...indexed.ids].filter(matches).slice(0, 100) : [];
+    const revisions = workspace.revisions.flatMap((revision, index) => {
+      const changes = indexed?.changes.get(revision.id)?.filter(change => matches(change.id));
+      if (indexed && !changes?.length) return [];
+      return [{ revision, parent: workspace.revisions[index - 1], changes }];
+    }).reverse();
+    return { revisions, suggestions };
+  }, [indexed, recordId, workspace.revisions]);
+  const pagination = useMemo(() => paginate(history.revisions, page, 30), [history, page]);
+  const shown = useMemo(() => pagination.items.map(({ revision, parent, changes }) => {
+    const delta = revisionDelta(revision, parent);
+    if (!changes || scope === "config") return { revision, ...delta, summary: "" };
+    const fields = changes.length === 1 ? changedValues(changes[0]) : [];
+    return { revision, stages: delta.stages, fields, summary: changeSummary(changes) };
+  }), [pagination, scope]);
   function renderLink(link: ChangeLink) {
     const incident = workspace.incidents.find((item) => item.id === link.incidentId);
     return <div className="change-link" key={link.id}>
       <strong>{STAGE_NAME[link.stage]}</strong>
-      {incident && <button type="button" className="chain-action" onClick={() => navigate.incident(incident.id, link.id)}>{incident.id} · {incident.title}</button>}
-      {link.report && <button type="button" className="chain-action" onClick={() => navigate.report(link.id)}>Technical report</button>}
+      {incident && <button type="button" className="chain-action" onClick={event => navigate.incident(incident.id, link.id, event.detail > 0)}>{incident.id} · {incident.title}</button>}
+      {link.report && <button type="button" className="chain-action" onClick={event => navigate.report(link.id, event.detail > 0)}>Technical report</button>}
       <button type="button" className="chain-action" disabled={busy} aria-label={`Unlink ${link.revisionId} from ${link.incidentId ?? "Technical report"} at ${STAGE_NAME[link.stage]}`}
         onClick={async () => {
           if (!confirm(`Remove the ${STAGE_NAME[link.stage]} link for ${link.revisionId}${incident ? " from " + incident.id : ""}${link.report ? " and its Technical report timeline entry" : ""}? The underlying records will stay intact.`)) return;
@@ -3323,7 +3455,7 @@ function ChangesView({ workspace, config, busy, navigate, initialIncident, onExi
         }}>Unlink</button>
     </div>;
   }
-  const entry = history.find(item => item.revision.id === editing);
+  const entry = shown.find(item => item.revision.id === editing);
   const [draft, setDraft] = useState(config);
   const changed = JSON.stringify(draft) !== JSON.stringify(config);
   const confirmDiscard = useDraftLossGuard(JSON.stringify(draft) !== JSON.stringify(config), () => setDraft(config));
@@ -3334,37 +3466,57 @@ function ChangesView({ workspace, config, busy, navigate, initialIncident, onExi
         <section className="revision-list" aria-labelledby="history-title">
           <div className="section-heading">
             <h2 id="history-title" tabIndex={-1}>Revision history</h2>
-            <span>{history.length} {history.length === 1 ? "revision" : "revisions"}</span>
+            <span aria-live="polite">{pagination.total} {pagination.total === 1 ? "revision" : "revisions"}</span>
           </div>
-          {history.map(({ revision, stages, fields }, index) => (
-            <article id={`revision-${revision.id}`} data-selected={revision.id === editing} tabIndex={-1} key={revision.id}
-              aria-labelledby={`change-name-${revision.id}`} aria-describedby={`change-date-${revision.id}`}>
-              <div className="revision-heading">
-                <div><strong id={`change-name-${revision.id}`}>{fields.length === 1 ? fields[0].label : revision.label}{index === 0 && <span className="current-label">Current</span>}</strong>
-                  <small id={`change-date-${revision.id}`}>{formatTime(revision.createdAt)}{stages.length > 0 && ` · ${stages.map((stage) => STAGE_NAME[stage]).join(" · ")}`}</small>
-                  <details className="revision-id"><summary>Revision details</summary><small>{revision.label} · {revision.id}</small><small>SHA-256 · {revision.digest}</small></details>
+          <div className="property-group">
+            <label className="property-row"><span>History for</span>
+              <select disabled={busy || Boolean(editing)} value={scope} onChange={event => {
+                setScope(event.target.value as HistorySet | ""); setRecordId(""); setPage(0);
+              }}>
+                <option value="">All changes</option>
+                {Object.entries(HISTORY_SETS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </label>
+            {scope && scope !== "config" && <label className="property-row"><span>Record ID</span>
+              <input type="search" list="history-ids" maxLength={128} value={recordId} disabled={busy || Boolean(editing)}
+                placeholder="Search this set" onChange={event => { setRecordId(event.target.value); setPage(0); }} />
+              <datalist id="history-ids">{history.suggestions.map(id => <option key={id} value={id} />)}</datalist>
+            </label>}
+          </div>
+          {scope && <p className="field-help">Restore applies to the whole revision, even when you filter by record.</p>}
+          <div className="revision-pages">
+            {!shown.length && <p className="empty-state">No matching changes.</p>}
+            {shown.map(({ revision, stages, fields, summary }) => (
+              <article id={`revision-${revision.id}`} data-selected={revision.id === editing} tabIndex={-1} key={revision.id}
+                aria-labelledby={`change-name-${revision.id}`} aria-describedby={`change-date-${revision.id}`}>
+                <div className="revision-heading">
+                  <div><strong id={`change-name-${revision.id}`}>{summary || (fields.length === 1 ? fields[0].label : revision.label)}{revision.id === workspace.activeRevisionId && <span className="current-label">Current</span>}</strong>
+                    <small id={`change-date-${revision.id}`}>{formatTime(revision.createdAt)}{stages.length > 0 && ` · ${stages.map((stage) => STAGE_NAME[stage]).join(" · ")}`}</small>
+                    <details className="revision-id"><summary>Revision details</summary><small>{revision.label} · {revision.id}</small><small>SHA-256 · {revision.digest}</small></details>
+                  </div>
+                  <div className="link-actions">
+                    <button type="button" className="chain-action" disabled={busy || Boolean(editing)} id={`link-${revision.id}`}
+                      aria-label={`Link change ${summary || (fields.length === 1 ? fields[0].label : revision.label)} · ${revision.id}`} onClick={() => setEditing(revision.id)}>Link change</button>
+                    {!target && revision.id !== workspace.activeRevisionId && <button className="secondary-button" type="button" aria-label={`Restore ${revision.label} · ${revision.id}`} disabled={busy || Boolean(editing)} onClick={() => { if (confirmDiscard(
+                      `Restore “${revision.label}” from ${formatTime(revision.createdAt)}?\n\nThis replaces all catalog records, archival schemas and records, service records and configuration in this tab. Unfinished edits will be discarded. Incident history and earlier revisions stay in place. Save the workspace to keep the new revision.`, true,
+                    )) void onRollback(revision.id); }}>Restore</button>}
+                  </div>
                 </div>
-                <div className="link-actions">
-                  <button type="button" className="chain-action" disabled={busy || Boolean(editing)} id={`link-${revision.id}`}
-                    aria-label={`Link change ${fields.length === 1 ? fields[0].label : revision.label} · ${revision.id}`} onClick={() => setEditing(revision.id)}>Link change</button>
-                  {!target && index > 0 && <button className="secondary-button" type="button" aria-label={`Restore ${revision.label} · ${revision.id}`} disabled={busy || Boolean(editing)} onClick={() => { if (confirmDiscard(
-                    `Restore “${revision.label}” from ${formatTime(revision.createdAt)}?\n\nThis replaces all catalog records, archival schemas and records, service records and configuration in this tab. Unfinished edits will be discarded. Incident history stays in place. The latest 20 revisions are kept. Save the workspace to keep the new revision.`, true,
-                  )) void onRollback(revision.id); }}>Restore</button>}
-                </div>
-              </div>
-              {fields.length > 0 && <details className="field-changes">
-                <summary>Compare values<span className="sr-only"> {fields.map(field => field.label).join(", ")}</span></summary>
-                <dl>{fields.map((field) => <div key={field.label}>
-                  <dt>{field.label}</dt>
-                  <dd><span>Before</span>{field.before || "Not set"}</dd>
-                  <dd><span>After</span>{field.after || "Not set"}</dd>
-                </div>)}</dl>
-              </details>}
-              {links.filter((link) => link.revisionId === revision.id).map(renderLink)}
-            </article>
-          ))}
-          {retired.length > 0 && <section aria-label="Retained change references">
-            <h3>Retained references</h3><p className="field-help">Revision bodies outside the last 20 cannot be restored.</p>
+                {fields.length > 0 && <details className="field-changes">
+                  <summary>Compare values<span className="sr-only"> {fields.map(field => field.label).join(", ")}</span></summary>
+                  <dl>{fields.map((field) => <div key={field.label}>
+                    <dt>{field.label}</dt>
+                    <dd><span>Before</span>{field.before || "Not set"}</dd>
+                    <dd><span>After</span>{field.after || "Not set"}</dd>
+                  </div>)}</dl>
+                </details>}
+                {links.filter((link) => link.revisionId === revision.id).map(renderLink)}
+              </article>
+            ))}
+          </div>
+          {!editing && <ListPager pagination={pagination} onPage={next => { returnFocus.current = "history-title"; setPage(next); }} />}
+          {!scope && retired.length > 0 && <section aria-label="Retained change references">
+            <h3>Retained references</h3><p className="field-help">Earlier versions of the app discarded these revision bodies. Only their references remain.</p>
             {[...new Set(retired.map((link) => link.revisionId))].map((id) => {
               const entries = retired.filter((link) => link.revisionId === id);
               const first = entries[0];
@@ -3374,7 +3526,7 @@ function ChangesView({ workspace, config, busy, navigate, initialIncident, onExi
               </article>;
             })}
           </section>}
-          {!target && history.length > 1 && <p className="field-help">Restoring a version creates a new revision.</p>}
+          {!target && !scope && pagination.total > 1 && <p className="field-help">Restoring a version creates a new revision.</p>}
         </section>
         <div className="change-inspector">
           {target && <aside className="link-target" aria-label="Incident being reviewed">
@@ -3382,7 +3534,7 @@ function ChangesView({ workspace, config, busy, navigate, initialIncident, onExi
             <strong>{target.title}</strong>
             <p>{target.state} · Opened {formatTime(target.openedAt)}</p>
             <div>
-              <button className="chain-action" type="button" onClick={() => navigate.incident(target.id)}>Return to incident</button>
+              <button className="chain-action" type="button" onClick={event => navigate.incident(target.id, undefined, event.detail > 0)}>Return to incident</button>
               <button className="chain-action" type="button" disabled={busy || Boolean(editing)} onClick={() => {
                 returnFocus.current = "config-title";
                 onExitLinking();
@@ -3390,7 +3542,7 @@ function ChangesView({ workspace, config, busy, navigate, initialIncident, onExi
             </div>
           </aside>}
           {entry && <section className="link-editor">
-            <h2>{entry.fields.length === 1 ? entry.fields[0].label : entry.revision.label}</h2>
+            <h2>{entry.summary || (entry.fields.length === 1 ? entry.fields[0].label : entry.revision.label)}</h2>
             <p className="field-help">{formatTime(entry.revision.createdAt)}</p>
             <ChangeLinkForm key={entry.revision.id} revision={entry.revision} stages={entry.stages}
               incidents={workspace.incidents} initialIncident={target?.id ?? ""}
@@ -3430,6 +3582,7 @@ function ReportsView({ workspace, navigate, auditState, outputGate, busy, localW
   const [incidentId, setIncidentId] = useState("");
   const [packetLayout, setPacketLayout] = useState<CatalogLayout>("current");
   const verifyFreshness = useArtifactFreshness();
+  useReadingChange(exchangeFormat, ".document-picker > .copy-note");
   const records = activeRevision(workspace).records;
   const integrityOutputBlocked = auditState !== "valid";
   const sampleContaminated = containsSampleData(workspace);
@@ -3625,6 +3778,7 @@ function LocalWorkspaceManager({ workspace, manifests, activeLocal, dirty, busy,
     ?? manifests[0];
   const activeManifest = activeLocal ? manifests.find((item) => item.id === activeLocal.id) : undefined;
   const activeStale = Boolean(activeLocal && (!activeManifest || activeManifest.token !== activeLocal.token));
+  useReadingChange(selected?.id ?? "", ".workspace-info");
   const selectedActiveIsStale = Boolean(selected && activeLocal?.id === selected.id && activeStale);
   const storageQuarantined = Boolean(storageInspection?.quarantine.length);
   const unconfirmed = activeLocal?.continuity.status === "unconfirmed";

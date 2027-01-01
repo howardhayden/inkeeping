@@ -80,7 +80,7 @@ test("staff timeline gives the changed field and relative order without historic
   assert.doesNotMatch(rows.find(row => row.includes("Report only")), /incident opened|Same recorded time/);
 });
 
-test("links retain their exact references when the comparison or revision has expired", async () => {
+test("linked comparisons and revision bodies stay available past the previous rotation point", async () => {
   let workspace = await linkMapping(await mappingChange());
   const link = workspace.changeLinks[0];
   for (let i = 0; i < 20; i++) {
@@ -88,7 +88,7 @@ test("links retain their exact references when the comparison or revision has ex
     if (i < 18) continue;
     const table = timeline(await makeTechnicalReportHtml(workspace));
     assert.ok(table.includes(link.label) && table.includes(link.revisionId) && table.includes(link.revisionDigest));
-    assert.doesNotMatch(table, /Mapping version|Default pickup/);
-    assert.equal(table.includes("revision body retired"), i === 19);
+    assert.match(table, /Mapping version/);
+    assert.doesNotMatch(table, /Default pickup|revision body retired/);
   }
 });

@@ -71,6 +71,7 @@ test("hover, focus, filters, exact destinations, Back and draft cancellation", a
   await p.keyboard.press("Enter");
   assert.equal(await p.locator(".plain-row").count(), 1);
   await p.locator(".plain-row").click();
+  await p.locator(".records-view .inspector").waitFor();
   assert.equal(await current(p), "finding-FORMAT_CONFLICT:BIB-102884:1");
   assert.match(await text(p, ".inspector"), /BIB-102884/);
   await p.goBack();
@@ -79,6 +80,7 @@ test("hover, focus, filters, exact destinations, Back and draft cancellation", a
   assert.equal(await p.locator(".plain-row").count(), 1);
   await p.locator("#node-auth").click();
   await p.locator("#open-ACL-06").click();
+  await p.locator("#incident-detail-title").waitFor();
   assert.equal(await current(p), "incident-detail-title");
   assert.equal(await p.locator(".record-row").count(), 2);
   await p.getByText("Update incident", { exact: true }).click();
@@ -255,10 +257,13 @@ test("revision → incident → technical timeline survives save, reload and unl
   await p.locator("#node-auth").click();
   assert.match(await text(p, ".recent-changes"), /Proxy prefix/);
   await p.locator(".recent-changes button").first().click();
+  await p.locator(".revision-list").waitFor();
   assert.equal(await current(p), id);
   await p.locator(".change-link button").first().click();
+  await p.locator(".incident-path").waitFor();
   assert.deepEqual(await p.locator(".incident-path li").allTextContents(), ["06 Changes", "Auth / proxy"]);
   await click(p, "View in Reports");
+  await p.locator(".report-timeline").waitFor();
   assert.match(await current(p), /^report-/);
   assert.equal(await p.locator(".report-timeline li").count(), 1);
   const backup = p.locator("details.workspace-backup");
@@ -280,8 +285,8 @@ test("revision → incident → technical timeline survives save, reload and unl
   assert.doesNotMatch(html, /<script\b/i);
   const offline = await p.context().newPage();
   await offline.setViewportSize({ width: 320, height: 660 });
-  await offline.route(`${origin}/staff.html`, route => route.fulfill({ body: html, contentType: "text/html" }));
-  await offline.goto(`${origin}/staff.html`);
+  // Load the standalone report without triggering a browser favicon request.
+  await offline.setContent(html);
   await offline.getByRole("link", { name: "Incidents and linked changes" }).click();
   await offline.locator("#cell-07-title:focus").waitFor({ timeout: 5000 });
   const timeline = offline.locator(".staff-timeline");
@@ -329,7 +334,8 @@ test("narrow layout, constrained height, forced colors and touch keep all contro
     assert.equal(layout.length, 6);
     const headerFits = await p.locator(".app-header").evaluate(el => {
       const commands = [...el.children].map(child => child.getBoundingClientRect()).filter(rect => rect.width);
-      return el.scrollWidth <= el.clientWidth + 1 && commands.every((rect, i) => !i || commands[i-1].right <= rect.left);
+      // Gecko can round adjacent DOMRect edges differently at fractional widths.
+      return el.scrollWidth <= el.clientWidth + 1 && commands.every((rect, i) => !i || commands[i-1].right <= rect.left + 0.001);
     });
     assert.ok(headerFits, `Header overlaps at ${width}px`);
     assert.ok(layout.every(({ left, right, height, overflow }) => left >= 0 && right <= width && height >= 44 && overflow <= 1), JSON.stringify({ width, layout }));
@@ -346,12 +352,14 @@ test("narrow layout, constrained height, forced colors and touch keep all contro
   assert.equal(await current(p), "node-source");
   assert.match(await text(p, ".chain-detail"), /2 affected records/);
   await p.locator(".plain-row").tap();
+  await p.locator(".records-view .inspector").waitFor();
   assert.match(await current(p), /^finding-IDENTIFIER_DUPLICATE:/);
   assert.equal(await p.evaluate(() => document.documentElement.scrollTop), 0);
   assert.equal((await p.locator(".app-header").boundingBox()).y, 0);
   await p.goBack();
   await p.locator("#node-auth").tap();
   await p.locator("#open-ACL-01").tap();
+  await p.locator("#incident-detail-title").waitFor();
   assert.equal(await current(p), "incident-detail-title");
   // macOS WebKit uses Option-Tab for all controls when keyboard navigation is off.
   await p.keyboard.press(engine === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
@@ -393,6 +401,7 @@ test("guided start, linked records and an explicit pause survive input and view 
   await click(p, "View results");
   assert.equal(await current(p), "attention-title");
   await p.locator(".plain-row").click();
+  await p.locator(".records-view .inspector").waitFor();
   assert.match(await current(p), /^finding-IDENTIFIER_DUPLICATE:/);
   assert.equal(await p.locator(".finding-item:visible").count(), 1);
   await p.getByText("Other findings on this record", { exact: false }).click();
@@ -437,6 +446,7 @@ test("a real mapping change reaches exactly the chosen incident and the opted-in
   await revision.locator(".link-form").waitFor({ state: "detached" });
   assert.ok(await p.getByRole("button", { name: "Edit configuration" }).isEnabled());
   await p.locator(".change-link button").first().click();
+  await p.locator(".incident-path").waitFor();
   assert.deepEqual(await p.locator(".incident-path li").allTextContents(), ["06 Changes", "Normalize", "Discovery"]);
   assert.match(await text(p, ".incident-trail"), /after the incident opened/);
   assert.match(await text(p, ".change-timeline"), /Mapping version/);
@@ -449,8 +459,10 @@ test("a real mapping change reaches exactly the chosen incident and the opted-in
     assert.ok(positions.every(([x, y]) => Math.abs(x - positions[0][0]) < 1 || Math.abs(y - positions[0][1]) < 1), JSON.stringify(positions));
   }
   await click(p, "View in Reports");
+  await p.locator(".report-timeline").waitFor();
   assert.equal(await p.locator(".report-timeline li").count(), 1);
   await click(p, "Incident ACL-02");
+  await p.locator(".incident-view .inspector").waitFor();
   assert.equal(await p.locator(".record-browser").isVisible(), false);
   await p.locator(".return-list").click();
   assert.ok(await p.locator(".record-row.selected").evaluate(node => node === document.activeElement));
@@ -556,6 +568,7 @@ test("issue kinds, selected stage, empty results and return target stay coherent
   assert.equal(await p.locator(".plain-row").count(), 3);
   await p.locator("#open-ACL-02").click();
   await click(p, "Back to Discovery");
+  await p.locator("#open-ACL-02").waitFor();
   assert.equal(await current(p), "open-ACL-02");
   assert.equal(await scope(2).getAttribute("aria-pressed"), "true");
   await p.locator("#node-source").click();
@@ -1051,6 +1064,43 @@ test("a single service trace follows the pointer, yields to selection and return
   assert.equal(await owner.inputValue(), "Catalog QA");
 });
 
+// OS-managed menus do not expose their popup rows to browser automation.
+// Check the page controls and their effects on every engine independently.
+test("native fields preserve the draft and expose labeled, grouped choices at 320px", async t => {
+  const p = await start(t, { hasTouch: true, reducedMotion: "reduce" });
+  await sample(p);
+  await nav(p, 2);
+  await click(p, "Edit record");
+  const title = p.getByRole("textbox", { name: "Title", exact: true });
+  const type = p.getByRole("combobox", { name: "Resource type", exact: true });
+  await title.fill("Unfinished title");
+  await type.focus();
+  await type.selectOption({ index: 1 });
+  assert.equal(await type.inputValue(), await type.evaluate(el => el.options[1].value));
+  assert.ok(await type.evaluate(el => el === document.activeElement));
+  assert.equal(await title.inputValue(), "Unfinished title");
+  await click(p, "Cancel");
+  await p.setViewportSize({ width: 320, height: 630 });
+  // The media-query callback replaces the desktop navigation with a drawer.
+  // Wait for its trigger before attempting to use the compact navigation.
+  await p.getByRole("button", { name: "Workspace menu", exact: true }).waitFor();
+  await nav(p, 3);
+  const area = p.getByRole("combobox", { name: "Service register" });
+  async function checkBounds(trigger) {
+    const box = await trigger.boundingBox();
+    assert.ok(box && box.x >= 0 && box.x + box.width <= 320 && box.height >= 24, JSON.stringify(box));
+  }
+  await checkBounds(area);
+  await area.selectOption({ index: 2 });
+  assert.equal(await area.inputValue(), await area.evaluate(el => el.options[2].value));
+  await p.getByRole("button", { name: "New record", exact: true }).tap();
+  const kind = p.getByRole("combobox", { name: "Record type" });
+  await kind.waitFor();
+  assert.ok(await kind.locator("optgroup").count() > 1);
+  assert.ok(await kind.evaluate(el => [...el.querySelectorAll("optgroup")].every(group => group.label && group.children.length)));
+  await checkBounds(kind);
+});
+
 test("native menu dismissal returns to its field, preserving the open editor and draft", async t => {
   const p = await start(t);
   await sample(p);
@@ -1059,6 +1109,7 @@ test("native menu dismissal returns to its field, preserving the open editor and
   const title = p.getByRole("textbox", { name: "Title", exact: true });
   await title.fill("Unfinished title");
   const type = p.getByRole("combobox", { name: "Resource type", exact: true });
+  if (!await type.evaluate(el => getComputedStyle(el).appearance === "base-select")) return t.skip("OS-managed menu dismissal");
   const before = await type.inputValue();
   const menu = p.locator(".correction-form select:open");
   const origin = await type.boundingBox();
@@ -1089,6 +1140,7 @@ test("narrow branch menus fit, respond to touch and retain native optgroups", as
   await sample(p);
   await nav(p, 3);
   const area = p.getByRole("combobox", { name: "Service register" });
+  if (!await area.evaluate(el => getComputedStyle(el).appearance === "base-select")) return t.skip("OS-managed option geometry");
   await area.tap();
   await p.locator("select:open").waitFor();
   const rows = await area.evaluate(el => [...el.options].map(item => {
@@ -1210,6 +1262,7 @@ test("draft, applied and saved states in place survive the intended boundaries",
   assert.match(await status.innerText(), /Saved in this browser/);
   await status.click();
   await click(p, "Manage workspaces in Reports");
+  await p.locator("#local-workspaces-title").waitFor();
   assert.equal(await current(p), "local-workspaces-title");
   assert.match(await text(p, "#integrity-output-blocked"), /Sample data is for staff review/);
   assert.ok(await p.locator(".output-reasons p").first().isHidden());
@@ -1373,6 +1426,7 @@ test("a reader’s title connects record and incident, with visible currency and
   assert.notEqual(await time.getAttribute("datetime"), opened);
   await p.getByLabel("Find an incident").fill(book);
   await p.locator(".case-source").click();
+  await p.locator("#record-detail-title").waitFor();
   assert.equal(await current(p), "record-detail-title");
   await p.locator(".related-case").click();
   assert.match(await text(p, ".case-source"), /Coastal adaptation/);

@@ -1,6 +1,6 @@
 # ADR 0002: Single canonical origin
 
-- **Status:** Accepted
+- **Status:** Accepted for the apex site. Partially superseded by [ADR 0008](0008-optional-hosted-rooms.md) for Rooms.
 - **Date:** 2026-08-20
 
 ## Context

@@ -1,0 +1,22 @@
+.team-sheet .team-roles {
+  margin: .85rem 0 1.15rem;
+  min-width: 0;
+}
+.team-roles ul { list-style: none; padding: 0; margin: .3rem 0; }
+.team-roles li {
+  display: grid;
+  grid-template-columns: minmax(6.8rem, 27%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: .2rem .6rem;
+  border-block-start: 1px solid var(--line);
+  padding-block: .38rem;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.team-roles li:last-child { border-block-end: 1px solid var(--line); }
+.team-roles li span { color: var(--mark); font: .79rem/1.45 var(--mono); }
+.team-roles bdi { color: var(--ink); font-weight: 405; }
+.team-sheet .team-roles p { font-size: .9rem; margin: .44rem 0; }
+@container desk (width < 21rem) {
+  .team-roles li { grid-template-columns: minmax(0, 1fr); }
+}

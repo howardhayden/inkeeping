@@ -47,7 +47,7 @@ export function DiscoveryPreview({ records, initialId, onClose }: {
   const page = paginate(results, results[index] ? Math.floor(index / pageSize) : 0, pageSize);
   const title = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  useReadingChange(current?.key ?? "", ".discovery-item");
+  useReadingChange(current?.key ?? "", ".discovery-item", true, "h3");
 
   function turn(next: number) {
     setIndex(next * pageSize);
