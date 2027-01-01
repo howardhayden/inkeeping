@@ -39,7 +39,7 @@ export function SystemChain({ revision, counts, data, selected, onSelect, onChan
   counts: { findings: number; errors: number; incidents: number };
   welcome: boolean;
   paused: boolean; onPause: (paused: boolean) => void;
-  data: Diagnostics; selected: Stage | null; onSelect: (stage: Stage | null, touch?: boolean) => void; onChange: (revision: Revision) => void;
+  data: Diagnostics; selected: Stage | null; onSelect: (stage: Stage | null, touch?: boolean) => void; onChange: (revision: Revision, turn: boolean) => void;
 }) {
   const [preview, setPreview] = useState<Stage | null>(null);
   const [check, setCheck] = useState<{ revision: Revision; message: string }>();
@@ -149,7 +149,7 @@ export function SystemChain({ revision, counts, data, selected, onSelect, onChan
               const date = new Date(revision.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
               const label = `${summary} · ${date}${links.some((link) => link.stage === row.stage) ? " · linked" : ""}`;
               return row.stage === selected
-                ? <button type="button" className="chain-action" title={`${formatTime(revision.createdAt)} · ${revision.id}`} key={revision.id} onClick={() => onChange(revision)} aria-label={`Open ${label} · ${formatTime(revision.createdAt)} · ${revision.id}`}>{label}</button>
+                ? <button type="button" className="chain-action" title={`${formatTime(revision.createdAt)} · ${revision.id}`} key={revision.id} onClick={event => onChange(revision, event.detail > 0)} aria-label={`Open ${label} · ${formatTime(revision.createdAt)} · ${revision.id}`}>{label}</button>
                 : <span key={revision.id}>{label}</span>;
             })}
           </div>}
@@ -182,17 +182,17 @@ export function SystemChain({ revision, counts, data, selected, onSelect, onChan
 }
 
 export type TriageNavigation = {
-  record: (id: string) => void;
-  incident: (id: string, linkId?: string) => void;
-  revision: (id: string, incidentId?: string) => void;
-  report: (linkId: string) => void;
+  record: (id: string, turn: boolean) => void;
+  incident: (id: string, linkId: string | undefined, turn: boolean) => void;
+  revision: (id: string, incidentId: string | undefined, turn: boolean) => void;
+  report: (linkId: string, turn: boolean) => void;
 };
 
-function Pathway({ link, incident, onChange }: { link: ChangeLink; incident: Incident; onChange: () => void }) {
+function Pathway({ link, incident, onChange }: { link: ChangeLink; incident: Incident; onChange: (turn: boolean) => void }) {
   const path = upstreamPath(link.stage, incident);
   if (!path.length) return <p>Related change at {STAGE_NAME[link.stage]}. No upstream path to this incident.</p>;
   return <ol className="incident-path" role="list" aria-label="Linked change to incident stage" data-length={path.length >= 4 ? "long" : path.length === 3 ? "medium" : "short"}>
-    <li><button type="button" className="chain-action" onClick={onChange}>06 Changes</button></li>
+    <li><button type="button" className="chain-action" onClick={event => onChange(event.detail > 0)}>06 Changes</button></li>
     {path.map((stage) => <li key={stage}>
       <svg aria-hidden="true" className="trail-thread" viewBox="0 0 90 24" preserveAspectRatio="none">
         <path d="M1 14C28 -1 62 25 89 10" />
@@ -228,7 +228,7 @@ export function IncidentTrail({ incident, links, revisions, initialLink, navigat
       Last recorded in this copy <time dateTime={incident.updatedAt}>{formatTime(incident.updatedAt)}</time> · No live check
     </p>
     {selected ? <>
-      <Pathway link={selected} incident={incident} onChange={() => navigate.revision(selected.revisionId)} />
+      <Pathway link={selected} incident={incident} onChange={turn => navigate.revision(selected.revisionId, undefined, turn)} />
       <p>{Date.parse(selected.changedAt) > Date.parse(incident.openedAt)
         ? "Recorded after the incident opened. This change may have been a response."
         : "Staff linked these events. Check the evidence before drawing a conclusion."}</p>
@@ -248,8 +248,8 @@ export function IncidentTrail({ incident, links, revisions, initialLink, navigat
               <small>{link.revisionId} · Linked {formatTime(link.linkedAt)}</small>
             </details>
             {selected.id === link.id && <div className="link-actions">
-              <button type="button" className="chain-action" onClick={() => navigate.revision(link.revisionId)}>{link.retired ? "View retained reference" : "View change"}</button>
-              {link.report && <button type="button" className="chain-action" onClick={() => navigate.report(link.id)}>View in Reports</button>}
+              <button type="button" className="chain-action" onClick={event => navigate.revision(link.revisionId, undefined, event.detail > 0)}>{link.retired ? "View retained reference" : "View change"}</button>
+              {link.report && <button type="button" className="chain-action" onClick={event => navigate.report(link.id, event.detail > 0)}>View in Reports</button>}
             </div>}
           </div> : <span>{event}</span>}
         </li>)}
@@ -278,13 +278,13 @@ export function ReportLinks({ links, revisions, incidents, navigate }: {
             </div>
             <div>
               <button className="chain-action" type="button" id={`report-${link.id}`} aria-describedby={context}
-                onClick={() => navigate.revision(link.revisionId)}>
+                onClick={event => navigate.revision(link.revisionId, undefined, event.detail > 0)}>
                 {names.get(link.revisionId) ?? link.label} · {STAGE_NAME[link.stage]}
                 {link.incidentId && <span className="sr-only"> · Incident {link.incidentId}</span>}
                 {shown.length > 1 && <span className="sr-only"> · Change {index + 1} of {shown.length}</span>}
               </button>
               <details className="link-origin"><summary>{link.retired ? "Retained reference" : "Revision ID"}</summary><small>{link.revisionId}</small></details>
-              {link.incidentId && <button className="chain-action" type="button" onClick={() => navigate.incident(link.incidentId!, link.id)}>Incident {link.incidentId}</button>}
+              {link.incidentId && <button className="chain-action" type="button" onClick={event => navigate.incident(link.incidentId!, link.id, event.detail > 0)}>Incident {link.incidentId}</button>}
             </div>
           </li>;
         })}

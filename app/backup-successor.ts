@@ -1,6 +1,7 @@
+import { holdFields, isHoldExpired } from "./workspace-hold.ts";
 import { canonicalDigest, createEvidenceWarningManifest } from "./evidence-authority.ts";
 import {
-  activeRevision, forkWorkspace, MAX_AUDIT_EVENTS, recordEvidenceDisposition, validateWorkspaceSnapshot,
+  activeRevision, forkWorkspace, MAX_AUDIT_EVENTS, recordEvidenceDisposition, recordWorkspaceAction, validateWorkspaceSnapshot,
   type EvidenceDescriptorInput, type EvidenceDispositionInput, type Workspace,
 } from "./lab-core.ts";
 import { consumeWorkspaceBackupReview, type WorkspaceBackupReview, type WorkspaceBackupReviewSnapshot } from "./workspace-backups.ts";
@@ -45,5 +46,31 @@ export async function openBackupSuccessor(reviewed: WorkspaceBackupReview, dispo
   });
   // The evidence registers have their own bounds. Refuse an invalid result
   // before the caller replaces the open session.
+  return validateWorkspaceSnapshot(next);
+}
+
+
+/** Call only after explicit renewal confirmation. Bind the evidence to the
+ * original file, then record renewal and admission in the same final event.
+ * This also works when just one slot is left in the audit ledger. */
+export async function openRenewedBackup(reviewed: WorkspaceBackupReview, disposition: EvidenceDispositionInput): Promise<Workspace> {
+  const decision = structuredClone(disposition);
+  if (decision.decision !== "admit-unverified") throw new Error("Renewal requires explicit admission as unverified.");
+  const snapshot = await consumeWorkspaceBackupReview(reviewed);
+  if (!snapshot) throw new Error("The backup review changed. Review the original file again.");
+  const original = snapshot.workspace;
+  if (!original.holdTier || !isHoldExpired(original)) throw new Error("Only an expired backup can be renewed on opening.");
+  const evidence = await backupEvidence(snapshot);
+  const extended = { ...original, ...holdFields(original.holdTier, Date.now()) };
+  const renewed = original.audit.length === MAX_AUDIT_EVENTS
+    ? await recordWorkspaceAction({ ...extended, audit: [] }, "Start expired backup successor", `prior-ledger-sha256:${original.audit.at(-1)!.hash}`)
+    : extended;
+  const next = await recordEvidenceDisposition(renewed, evidence, decision, `Renew ${original.holdTier} hold and open workspace backup as unverified evidence`, {
+    outcome: "applied",
+    reason: "workspace-backup-opened",
+    detail: "Opened an unverified copy after the operator renewed the expired hold. The source backup remains unchanged.",
+    resultingRevisionId: original.activeRevisionId,
+    resultingRevisionDigest: activeRevision(original).digest,
+  });
   return validateWorkspaceSnapshot(next);
 }

@@ -1107,7 +1107,7 @@ test("EAD import requires an official root namespace and rejects foreign lookali
   assert.equal(mixed.units.length, 0);
 });
 
-test("archival revisions retain a valid 20-version chain and reject content tampering", async () => {
+test("archival revisions retain the complete chain beyond 20 edits and reject content tampering", async () => {
   let workspace = await createBlankWorkspace("Revision test");
   const schema = makeSchema("blank", "SCHEMA-REVISION-1");
   workspace = await upsertArchiveSchema(workspace, schema);
@@ -1120,7 +1120,8 @@ test("archival revisions retain a valid 20-version chain and reject content tamp
     });
   }
 
-  assert.equal(workspace.revisions.length, 20);
+  assert.equal(workspace.revisions.length, 26);
+  assert.equal(workspace.revisions[2].archiveUnits[0].values.title, "Revision 1");
   assert.equal(workspace.revisions[0].parentId, null);
   assert.equal(await verifyAudit(workspace), true);
   const restored = await validateWorkspaceSnapshot(workspace);

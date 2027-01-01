@@ -1,5 +1,7 @@
-import { activeRevision, validateWorkspaceSnapshot, type Workspace } from "./lab-core.ts";
+import { copyHold, isHoldExpired, sameHold, validHold } from "./workspace-hold.ts";
+import { MAX_JSON_ITEMS, activeRevision, validateWorkspaceSnapshot, type Workspace } from "./lab-core.ts";
 import { assertSafeJsonText } from "./json-safety.ts";
+import { readFileRoles } from "./team-roles.ts";
 import { MAX_WORKSPACE_BYTES } from "./lab-storage.ts";
 
 export const WORKSPACE_BACKUP_MIME = "application/json";
@@ -14,6 +16,7 @@ export type WorkspaceBackupEnvelopeMetadata = {
   version: 1 | typeof WORKSPACE_BACKUP_VERSION;
   protectionDeclaration: typeof WORKSPACE_BACKUP_PROTECTION | "legacy-v1-unspecified";
   createdAtClaim: string;
+  fileRoles?: string[];
   payloadSha256: string;
   parserProfile: "workspace-backup-v1" | "workspace-backup-v2";
   snapshot: {
@@ -47,7 +50,15 @@ const WORKSPACE_BACKUP_ENVELOPE_KEYS = ["schema", "version", "protectionDeclarat
 const WORKSPACE_BACKUP_SNAPSHOT_KEYS = ["ledgerGenesisHash", "terminalHash", "terminalStateDigest", "auditCount", "predecessorTerminalHash"] as const;
 const SHA256 = /^[a-f0-9]{64}$/;
 
-export async function makeWorkspaceBackup(workspace: Workspace, createdAt = new Date().toISOString()): Promise<string> {
+// Shared-file labels are unverified, optional metadata. Bind them to the
+// payload to catch accidental mismatches, without putting them in the
+// workspace, normal exports, reports, or the revision comparison.
+async function fileRoleHeader(payloadDigest: string, labels: string[]) {
+  const roles = readFileRoles(labels);
+  return { roles, digest: await sha256Hex(JSON.stringify([payloadDigest, roles])) };
+}
+
+export async function makeWorkspaceBackup(workspace: Workspace, createdAt = new Date().toISOString(), fileRoles?: string[]): Promise<string> {
   const validated = await validateWorkspaceSnapshot(workspace);
   const payloadText = JSON.stringify(validated);
   const payloadDigest = await sha256Hex(payloadText);
@@ -56,6 +67,8 @@ export async function makeWorkspaceBackup(workspace: Workspace, createdAt = new 
     version: WORKSPACE_BACKUP_VERSION,
     protection: WORKSPACE_BACKUP_PROTECTION,
     createdAt: exactInstant(createdAt),
+    ...copyHold(validated),
+    ...(fileRoles !== undefined ? { sharedFile: await fileRoleHeader(payloadDigest, fileRoles) } : {}),
     payloadDigest,
     workspace: validated,
   });
@@ -92,13 +105,21 @@ export async function reviewWorkspaceBackup(file: File): Promise<WorkspaceBackup
     const current = envelope.schema === WORKSPACE_BACKUP_SCHEMA && envelope.version === WORKSPACE_BACKUP_VERSION;
     const legacy = envelope.schema === LEGACY_WORKSPACE_BACKUP_SCHEMA && envelope.version === 1;
     if (!current && !legacy) throw new Error("The workspace-backup version is unsupported.");
-    exactKeys(envelope, current ? ["schema", "version", "protection", "createdAt", "payloadDigest", "workspace"] : ["schema", "version", "createdAt", "payloadDigest", "workspace"]);
+    exactKeys(envelope, current ? ["schema", "version", "protection", "createdAt", "payloadDigest", "workspace", "holdTier", "expiresAt", "sharedFile"] : ["schema", "version", "createdAt", "payloadDigest", "workspace"]);
     if (current && envelope.protection !== WORKSPACE_BACKUP_PROTECTION) throw new Error("The current backup must identify itself as plaintext JSON that is not encrypted.");
     const createdAtClaim = exactInstant(envelope.createdAt);
     if (typeof envelope.payloadDigest !== "string" || !/^[a-f0-9]{64}$/.test(envelope.payloadDigest)) throw new Error("The backup payload digest is invalid.");
     const workspace = await validateWorkspaceSnapshot(envelope.workspace);
+    if (!validHold(envelope) || !sameHold(envelope, workspace)) throw new Error("The backup hold header does not match its workspace.");
     const actualDigest = await sha256Hex(JSON.stringify(workspace));
     if (actualDigest !== envelope.payloadDigest) throw new Error("The backup payload digest does not match its workspace.");
+    let fileRoles: string[] | undefined;
+    if (Object.hasOwn(envelope, "sharedFile")) {
+      const header = object(envelope.sharedFile, "The shared file header must be an object.");
+      exactKeys(header, ["roles", "digest"]);
+      fileRoles = readFileRoles(header.roles);
+      if ((await fileRoleHeader(actualDigest, fileRoles)).digest !== header.digest) throw new Error("The shared file role information does not match its digest.");
+    }
     const first = workspace.audit[0];
     const terminal = workspace.audit.at(-1);
     if (!first || !terminal?.stateDigest) throw new Error("The backup workspace lacks a state-bound audit ledger.");
@@ -107,6 +128,7 @@ export async function reviewWorkspaceBackup(file: File): Promise<WorkspaceBackup
       version: current ? WORKSPACE_BACKUP_VERSION : 1,
       protectionDeclaration: current ? WORKSPACE_BACKUP_PROTECTION : "legacy-v1-unspecified",
       createdAtClaim,
+      ...(fileRoles ? { fileRoles } : {}),
       payloadSha256: envelope.payloadDigest,
       parserProfile: current ? "workspace-backup-v2" : "workspace-backup-v1",
       snapshot: {
@@ -121,6 +143,9 @@ export async function reviewWorkspaceBackup(file: File): Promise<WorkspaceBackup
     review.blocked = false;
     const revision = activeRevision(workspace);
     review.summary = `${workspace.name} · ${revision.records.length} catalog · ${revision.archiveUnits?.length ?? 0} archival · ${revision.serviceRecords?.length ?? 0} service records. Structure and internal consistency verified; authenticity, authorship, custody, completeness, authority, and trusted time are not established. Open the reviewed copy, then create a named workspace if it should remain in this browser.`;
+    if (isHoldExpired(workspace)) review.summary += ` The ${workspace.holdTier} hold expired. Opening requires explicit renewal for a new term.`;
+    else if (workspace.holdTier === "session") review.summary += " Session only. This copy cannot be saved in the browser while that hold is active.";
+    else if (workspace.expiresAt) review.summary += ` Hold expires ${new Date(workspace.expiresAt).toISOString()}.`;
     workspaceBackupReviewBindings.set(review, await workspaceBackupReviewBinding(review));
     return review;
   } catch (error) {
@@ -222,7 +247,7 @@ function inspect(value: unknown, depth: number): void {
     return;
   }
   if (Array.isArray(value)) {
-    if (value.length > 5000) throw new Error("Backup array exceeds 5,000 values.");
+    if (value.length > MAX_JSON_ITEMS) throw new Error("Backup array exceeds 5,000 values.");
     value.forEach((item) => inspect(item, depth + 1));
     return;
   }
@@ -238,8 +263,8 @@ function inspect(value: unknown, depth: number): void {
 
 async function validateWorkspaceBackupEnvelopeMetadata(value: unknown, workspace: Workspace): Promise<WorkspaceBackupEnvelopeMetadata> {
   const envelope = object(value, "Workspace backup envelope metadata must be an object.");
-  exactKeys(envelope, [...WORKSPACE_BACKUP_ENVELOPE_KEYS]);
-  if (Object.keys(envelope).length !== WORKSPACE_BACKUP_ENVELOPE_KEYS.length) throw new Error("Workspace backup envelope metadata has missing fields.");
+  exactKeys(envelope, [...WORKSPACE_BACKUP_ENVELOPE_KEYS, "fileRoles"]);
+  if (!WORKSPACE_BACKUP_ENVELOPE_KEYS.every(key => Object.hasOwn(envelope, key))) throw new Error("Workspace backup envelope metadata has missing fields.");
   const snapshot = object(envelope.snapshot, "Workspace backup checkpoint metadata must be an object.");
   exactKeys(snapshot, [...WORKSPACE_BACKUP_SNAPSHOT_KEYS]);
   if (Object.keys(snapshot).length !== WORKSPACE_BACKUP_SNAPSHOT_KEYS.length) throw new Error("Workspace backup checkpoint metadata has missing fields.");
@@ -253,6 +278,8 @@ async function validateWorkspaceBackupEnvelopeMetadata(value: unknown, workspace
     && envelope.protectionDeclaration === "legacy-v1-unspecified"
     && envelope.parserProfile === "workspace-backup-v1";
   if (!current && !legacy) throw new Error("Workspace backup envelope metadata is contradictory.");
+  const fileRoles = Object.hasOwn(envelope, "fileRoles") ? readFileRoles(envelope.fileRoles) : undefined;
+  if (legacy && fileRoles) throw new Error("A legacy backup cannot contain shared file roles.");
   const createdAtClaim = exactInstant(envelope.createdAtClaim);
   if (createdAtClaim !== envelope.createdAtClaim || typeof envelope.payloadSha256 !== "string" || !SHA256.test(envelope.payloadSha256)) throw new Error("Workspace backup envelope digest or timestamp is invalid.");
 
@@ -273,6 +300,7 @@ async function validateWorkspaceBackupEnvelopeMetadata(value: unknown, workspace
     version: current ? WORKSPACE_BACKUP_VERSION : 1,
     protectionDeclaration: current ? WORKSPACE_BACKUP_PROTECTION : "legacy-v1-unspecified",
     createdAtClaim,
+    ...(fileRoles ? { fileRoles } : {}),
     payloadSha256,
     parserProfile: current ? "workspace-backup-v2" : "workspace-backup-v1",
     snapshot: expectedSnapshot,

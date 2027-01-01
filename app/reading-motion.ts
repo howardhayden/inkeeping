@@ -38,34 +38,64 @@ export function usePageTurn(turning: boolean, arrive: () => void) {
   }, [turning, arrive]);
 }
 
-// Linked destinations, list previews and inline panels must be usable at
-// once. Clear only the changed surface, never the list or the focused field.
-export function useReadingChange(value: string, selector: string, active = true) {
+// A new selection supersedes its predecessor, including when the compact
+// reader switches between its list and its inspector without a React render.
+const reveals = new WeakMap<HTMLElement, () => void>();
+function reveal(node: HTMLElement | null, landing?: string) {
+  if (!node) return;
+  reveals.get(node)?.();
+  const duration = frostTime();
+  if (!duration || !node.animate || node.closest("[inert]") || !node.getClientRects().length ||
+      node.querySelector(":focus:is(input,textarea,select)")) return;
+  const effect = node.animate([{ filter: "var(--frost)" }, { filter: "none" }], { duration, easing: "ease" });
+  const clear = () => {
+    release();
+    effect.cancel();
+  };
+  function onFocus(event: FocusEvent) {
+    // A pane may focus its own heading or return row as it opens. Only
+    // a subsequent interaction should interrupt that handoff.
+    if (landing && event.target instanceof Element && event.target.matches(landing)) return;
+    clear();
+  }
+  const release = () => {
+    if (reveals.get(node) !== clear) return;
+    reveals.delete(node);
+    still.removeEventListener("change", clear);
+    node.removeEventListener("pointerdown", clear, true);
+    node.removeEventListener("keydown", clear, true);
+    node.removeEventListener("focusin", onFocus);
+  };
+  reveals.set(node, clear);
+  still.addEventListener("change", clear);
+  node.addEventListener("pointerdown", clear, true);
+  node.addEventListener("keydown", clear, true);
+  node.addEventListener("focusin", onFocus);
+  effect.onfinish = effect.oncancel = release;
+  return clear;
+}
+
+export function useReadingChange(value: string, selector: string, active = true, landing?: string) {
   const previous = useRef(value);
   useLayoutEffect(() => {
     if (previous.current === value) return;
     previous.current = value;
-    if (!active) return;
-    const node = document.querySelector<HTMLElement>(selector);
-    if (!node || !node.animate || node.closest("[inert]") ||
-        node.querySelector(":focus:is(input,textarea,select)")) return;
-    const duration = frostTime();
-    if (!duration) return;
-    const effect = node.animate([{ filter: "var(--frost)" }, { filter: "none" }], { duration, easing: "ease" });
-    const clear = () => effect.cancel();
-    const release = () => {
-      still.removeEventListener("change", clear);
-      node.removeEventListener("pointerdown", clear, true);
-      node.removeEventListener("keydown", clear, true);
-      node.removeEventListener("focusin", clear);
-    };
-    still.addEventListener("change", clear);
-    node.addEventListener("pointerdown", clear, true);
-    node.addEventListener("keydown", clear, true);
-    node.addEventListener("focusin", clear);
-    effect.onfinish = effect.oncancel = release;
-    return () => { release(); clear(); };
-  }, [value, selector, active]);
+    if (active) return reveal(document.querySelector<HTMLElement>(selector), landing);
+  }, [value, selector, active, landing]);
+}
+
+export function showInspector(split: HTMLElement | null | undefined, reading: boolean) {
+  if (!split || split.hasAttribute("data-reading") === reading) return;
+  if (reading) split.dataset.reading = "true";
+  else delete split.dataset.reading;
+  if (!matchMedia("(max-width: 920px)").matches) return;
+  // Do not stack a second layer of fog on a page that is already turning.
+  const main = split.closest<HTMLElement>("#main");
+  const page = split.closest<HTMLElement>("#main > section");
+  if (page && reveals.has(page)) return;
+  if (main?.getAnimations().some(a =>
+    "transitionProperty" in a && a.transitionProperty === "filter")) return;
+  reveal(split, reading ? ".inspector h2, .finding-item" : ".record-row.selected");
 }
 
 // Changing a filter may take a short, centered list past the bottom of

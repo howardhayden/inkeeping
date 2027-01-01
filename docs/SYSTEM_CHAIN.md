@@ -63,7 +63,7 @@ Name the copy and choose **Save in this browser**. For later edits choose **Save
 
 In **Reports**, a current-session backup includes applied changes in the tab. A saved backup uses the selected saved copy. Neither includes unfinished drafts. The files are unencrypted. Opening a backup replaces the current session after confirmation and keeps saved copies separate. The restored content remains unverified.
 
-**Restore** in Changes replaces the catalog records, configuration, archival schemas, archival records and service records in this tab with a new revision. It leaves incident history intact. Only the latest 20 revisions are retained.
+**Restore** in Changes replaces the catalog records, configuration, archival schemas, archival records and service records in this tab with a new revision. It leaves incident history intact. Use [History for](HISTORY.md) to inspect changes by set and record ID. The filter does not narrow the scope of a restoration.
 
 ## Start with one question
 

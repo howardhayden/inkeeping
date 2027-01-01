@@ -73,10 +73,10 @@ The same boundaries apply to lossless schema packages and crosswalk inputs; fore
 | Incidents | 500 | New incident rejected before mutation |
 | Notes per incident | 500 | New note rejected before mutation |
 | Incident note/evidence item | 2,000 characters | Mutation rejected or input constrained |
-| Retained revision bodies | 20 | Oldest body rotates after a valid successor is constructed |
+| Retained revision bodies | Workspace byte budget and 5,000-item JSON array bound | Refuse overflow and leave earlier snapshots intact |
 | Audit events | 5,000 | Final valid event is retained; later state mutations stop |
 
-Revision rotation and audit capacity are distinct. An audit entry may preserve the action/hash after an old revision body rotates, but it cannot reconstruct that removed body.
+The [history view](HISTORY.md) lists 30 revisions per page. New snapshots reserve 2 KiB within the save budget for their next event. An older audit entry cannot reconstruct a revision body removed by a previous build.
 
 ### Local persistence, backup, and recovery inspection
 

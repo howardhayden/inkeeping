@@ -6,6 +6,20 @@ This project follows Semantic Versioning for application releases. Interchange a
 
 ### Added
 
+- [IN KEEPING Rooms](https://rooms.inkeep.ing/) lets one host and up to three guests share a workbench without installing a server. Each guest needs a private invitation and host-approved reply. The optional relay forwards encrypted messages in memory. [Private rooms and local tabs](docs/ROOMS.md) remain available.
+- [Hosted browser checks](docs/releases/2027-01-01-rooms.md) cover the live site, ordinary DNS lookup, certificate validation, guest replies, shared edits and departures.
+- VoiceOver announces the field name and full date on entry to a native date control. Leaving or closing a room moves keyboard focus to the notice about retained copies.
+- Keyboard focus through pairing and error recovery, clearer groups, and reflow fixes at narrow widths. Pending changes persist as bounded bytes to accommodate private WebKit sessions.
+
+- Self-reported roles for room participants and recent roles on linked files, with separate host, guest and current-user labels.
+- Shared inline controls and consistent fog transitions across pages, linked readers and sheets. Reduced motion and forced colors keep navigation immediate.
+- [Sharing and release checks](docs/WORKBENCH_SECURITY.md) for competing tabs, saved generations, direct channel descriptions, worker message validation, processing deadlines and source-to-build integrity.
+
+- Optional [team handoffs](docs/TEAM.md) through a linked file or a direct encrypted room, with unverified evidence review, offline reconciliation and pinned conflicts.
+- [Workspace deadlines and per-record history](docs/HISTORY.md), including explicit expiration review and a compatible IndexedDB upgrade. The previous rolling 20-revision cutoff has been removed.
+- [Streaming catalog inspection](docs/LARGE-BATCHES.md) in a same-origin worker with temporary indexed storage, windowed rows and reviewed extracts.
+- An opt-in feedback draft with aggregate diagnostics, a visible preview and an option to omit diagnostics.
+
 - [Compatibility with earlier workflows](docs/VERSION_HISTORY.md) includes a reader preview, catalog rechecks, normalization traces, incident escalation notes, recent audit events, Markdown handoffs and blank staff templates.
 - Earlier Dublin Core, CSL-JSON and JSON-LD files can be converted locally. Earlier LACL catalog packets and labeled custom EAD notes are optional downloads.
 - A/B/C browser slots can be reviewed as detached copies or deleted individually after confirmation. Full backup logs can continue in a linked successor.
@@ -24,6 +38,8 @@ This project follows Semantic Versioning for application releases. Interchange a
 - Catalog and archival review downloads now offer native source-preservation packages with exact original bytes, metadata, complete review snapshots and SHA-256 integrity checks. Import includes a recovery workflow that verifies the package and downloads the original source without applying stored review claims.
 
 ### Maintenance
+
+- Pointer and touch navigation now share the same fog transition across the seven work areas, Find, the compact menu and linked items. In-place changes reveal only the affected reader or results. Team uses the same sheet transition as the other dialogs.
 
 - Updated affected build tooling and locked transitive dependencies to address dependency-audit findings before release.
 

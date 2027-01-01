@@ -1,4 +1,5 @@
-import { MAX_AUDIT_EVENTS, activeRevision, forkWorkspace, renameWorkspace, validateWorkspaceSnapshot, type Workspace } from "./lab-core.ts";
+import { copyHold, isHoldExpired, requireActiveHold, sameHold, validHold, type WorkspaceHold } from "./workspace-hold.ts";
+import { MAX_AUDIT_EVENTS, MAX_JSON_ITEMS, MAX_WORKSPACE_BYTES, activeRevision, forkWorkspace, renameWorkspace, validateWorkspaceSnapshot, type Workspace } from "./lab-core.ts";
 import {
   CONTINUITY_ACKNOWLEDGMENT,
   createContinuityAnchor,
@@ -24,22 +25,23 @@ import { activateBrowserFile, isBrowserFile, readBrowserFileBytes, type BrowserF
 // existing browser-local work is not stranded.
 const DATABASE = "library-access-continuity-lab";
 const LEGACY_STORE = "workspaces";
-const MANIFEST_STORE = "workspace-manifests";
+export const TEAM_STORE = "teamSync";
+export const MANIFEST_STORE = "workspace-manifests";
 const GENERATION_STORE = "workspace-generations";
 const CONTINUITY_STORE = "workspace-continuity-anchors";
-// Readers at v3 reject link-bearing snapshots and can mistake a valid save
-// for a broken generation. Fence them out without rewriting existing bytes.
-const DB_VERSION = 4;
+// Older readers may mistake a held or long-history snapshot for a broken
+// save, then reopen an unrestricted fallback. Upgrade without rewriting data.
+const DB_VERSION = 5;
 const CHANGE_CHANNEL = "in-keeping-local-workspaces";
 
 export const MAX_LOCAL_WORKSPACES = 50;
-export const MAX_WORKSPACE_BYTES = 25 * 1024 * 1024;
+export { MAX_WORKSPACE_BYTES };
 export const MAX_STORAGE_INSPECTION_MANIFESTS = 100;
 export const MAX_STORAGE_INSPECTION_GENERATIONS = 256;
 const MAX_STORAGE_INSPECTION_NODES = 1_000_000;
 const MAX_STORAGE_INSPECTION_DEPTH = 18;
 
-export type LocalWorkspaceManifest = {
+export type LocalWorkspaceManifest = WorkspaceHold & {
   id: string;
   name: string;
   normalizedName: string;
@@ -312,6 +314,7 @@ export async function initializeLocalContinuityAnchor(
     const stored = await readOne<StoredGeneration>(db, GENERATION_STORE, [id, manifest.activeGeneration]);
     const verified = await verifyGeneration(stored, manifest.payloadDigest);
     if (verified.status !== "verified") throw new Error("The manifest-bound saved generation does not verify and cannot be accepted as a continuity baseline.");
+    requireActiveHold(verified.workspace);
     const anchor = await createContinuityAnchor({
       workspace: verified.workspace,
       workspaceId: id,
@@ -337,6 +340,7 @@ export async function initializeLocalContinuityAnchor(
         if (!current || current.token !== expectedToken || current.payloadDigest !== manifest.payloadDigest || current.activeGeneration !== manifest.activeGeneration) return reject(new Error("The named saved workspace changed while its continuity baseline was being accepted."));
         if (!currentGeneration || currentGeneration.payloadDigest !== manifest.payloadDigest || currentGeneration.workspaceId !== id || currentGeneration.generation !== manifest.activeGeneration) return reject(new Error("The saved generation changed while its continuity baseline was being accepted."));
         if (anchorRequest.result !== undefined) return reject(new Error("A continuity anchor was created in another tab. Reopen the workspace before continuing."));
+        if (isHoldExpired(current)) return reject(new Error("Extend the workspace hold before accepting a baseline."));
         transaction.objectStore(CONTINUITY_STORE).add(anchor);
         resolve(undefined);
       };
@@ -432,6 +436,7 @@ async function openLocalWorkspaceWithAnchor(id: string, independentReceipt: stri
       const previous = bundle.previous;
       const recovered = await verifyGeneration(previous, manifest.previousPayloadDigest);
       if (recovered.status === "verified" && previous) {
+        if (!sameHold(manifest, recovered.workspace)) throw new Error("The fallback has a different workspace hold. Inspect recovery candidates before opening an earlier copy.");
         const continuity = await continuityForOpenedGeneration(bundle.anchor, id, recovered.workspace, manifest.previousGeneration, manifest.previousPayloadDigest, independentReceipt);
         const externalContinuity = await externalContinuityForAnchor(bundle.anchor, externalInput);
         return { opened: { workspace: recovered.workspace, manifest: openedGenerationManifest(manifest, previous, recovered.workspace), token: manifest.token, recoveredFromPrevious: true, openedGeneration: manifest.previousGeneration, continuity, externalContinuity, continuityAnchor: bundle.anchor ? await validateContinuityAnchor(bundle.anchor).catch(() => null) : null }, anchor: bundle.anchor ?? null };
@@ -443,6 +448,7 @@ async function openLocalWorkspaceWithAnchor(id: string, independentReceipt: stri
 
 export async function openContinuityVerifiedWorkspace(id: string, independentReceipt: string | null = null, externalInput: LocalExternalContinuityInput | null = null): Promise<LocalWorkspaceOpen> {
   const opened = await openLocalWorkspace(id, independentReceipt, externalInput);
+  requireActiveHold(opened.workspace);
   if (opened.recoveredFromPrevious) throw new Error("The workspace opened from a recovery generation and cannot produce ordinary outward artifacts.");
   if (opened.continuity.status !== "continuity-verified-local" && opened.continuity.status !== "continuity-corroborated") {
     throw new Error(`The saved generation does not match its local continuity checkpoint. ${opened.continuity.reason}`);
@@ -523,6 +529,7 @@ export async function activateAgainstLocalWorkspace(
             || !activeManifestMetadataMatches(manifest, generation, generation.payload)
             || boundedWorkspaceSerialization(generation.payload) !== expectedWorkspace) return fail("The exact saved generation changed before artifact activation.");
           if (!anchor || anchor.digest !== identity.anchorDigest || JSON.stringify(anchor) !== expectedAnchor) return fail("The continuity checkpoint changed before artifact activation.");
+          requireActiveHold(generation.payload);
           activateBrowserFile(artifactFile, artifactDisposition);
           resolve(undefined);
         } catch (error) {
@@ -542,7 +549,7 @@ export async function deleteLocalWorkspace(id: string, expectedToken?: string): 
   await ensureLegacyMigration();
   const db = await openDatabase();
   try {
-    await completeTransaction(db, [MANIFEST_STORE, GENERATION_STORE, CONTINUITY_STORE], "readwrite", (transaction, resolve, reject) => {
+    await completeTransaction(db, [MANIFEST_STORE, GENERATION_STORE, TEAM_STORE, CONTINUITY_STORE], "readwrite", (transaction, resolve, reject) => {
       const manifests = transaction.objectStore(MANIFEST_STORE);
       const generations = transaction.objectStore(GENERATION_STORE);
       const request = manifests.get(id);
@@ -554,6 +561,7 @@ export async function deleteLocalWorkspace(id: string, expectedToken?: string): 
         manifests.delete(id);
         generations.delete(IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]));
         transaction.objectStore(CONTINUITY_STORE).delete(id);
+        transaction.objectStore(TEAM_STORE).delete(id);
         resolve(undefined);
       };
     });
@@ -565,10 +573,11 @@ export async function clearLocalWorkspaces(): Promise<void> {
   await ensureLegacyMigration();
   const db = await openDatabase();
   try {
-    await completeTransaction(db, [MANIFEST_STORE, GENERATION_STORE, CONTINUITY_STORE, LEGACY_STORE], "readwrite", (transaction, resolve) => {
+    await completeTransaction(db, [MANIFEST_STORE, GENERATION_STORE, TEAM_STORE, CONTINUITY_STORE, LEGACY_STORE], "readwrite", (transaction, resolve) => {
       transaction.objectStore(MANIFEST_STORE).clear();
       transaction.objectStore(GENERATION_STORE).clear();
       transaction.objectStore(CONTINUITY_STORE).clear();
+      transaction.objectStore(TEAM_STORE).clear();
       transaction.objectStore(LEGACY_STORE).clear();
       resolve(undefined);
     });
@@ -606,6 +615,8 @@ async function writeWorkspace(id: string, input: Workspace, expectedToken: strin
   await ensureLegacyMigration();
   boundedWorkspaceSerialization(input);
   const workspace = await validateWorkspaceSnapshot(input);
+  requireActiveHold(workspace);
+  if (workspace.holdTier === "session") throw new Error("Session-only workspaces stay in this tab. Change the hold before saving to this browser.");
   const serialized = boundedWorkspaceSerialization(workspace);
   const bytes = new TextEncoder().encode(serialized).byteLength;
   if (bytes > MAX_WORKSPACE_BYTES) throw new Error("This workspace exceeds the 25 MiB local-save limit. Export or divide the work before saving.");
@@ -617,7 +628,10 @@ async function writeWorkspace(id: string, input: Workspace, expectedToken: strin
   let result!: LocalWorkspaceManifest;
   try {
     const saveBase = create ? null : await requireVerifiedSaveBase(db, id, expectedToken, recoveredGeneration, workspace);
-    if (saveBase && recoveredGeneration === null && payloadDigest === saveBase.manifest.payloadDigest) return saveBase.manifest;
+    if (saveBase && recoveredGeneration === null && payloadDigest === saveBase.manifest.payloadDigest) {
+      requireActiveHold(workspace);
+      return saveBase.manifest;
+    }
     const nextAnchor = saveBase?.anchor
       ? await extendContinuityAnchor(saveBase.anchor, {
           previousWorkspace: saveBase.workspace,
@@ -646,6 +660,13 @@ async function writeWorkspace(id: string, input: Workspace, expectedToken: strin
         if (create && current) return reject(new Error("A local workspace with this identifier already exists."));
         if (!create && !current) return reject(new Error("The selected local workspace no longer exists."));
         if (!create && current?.token !== expectedToken) return reject(new Error("This local workspace changed in another tab. Open it again before saving."));
+        if (isHoldExpired(workspace)) return reject(new Error("The workspace hold expired before this save completed."));
+        if (current && isHoldExpired(current) && saveBase) {
+          const prior = saveBase.workspace.audit;
+          const renewed = workspace.audit[prior.length - 1]?.hash === prior.at(-1)?.hash
+            && workspace.audit.slice(prior.length).some(event => event.action === "Extend workspace hold" && event.target === current.holdTier);
+          if (workspace.holdTier !== current.holdTier || !renewed) return reject(new Error("The saved workspace hold expired. Reopen it and extend the hold before saving."));
+        }
         const currentAnchor = anchorRequest.result as ContinuityAnchor | undefined;
         if ((currentAnchor?.digest ?? null) !== (saveBase?.anchor?.digest ?? null)) return reject(new Error("The continuity anchor changed in another tab. Reopen the workspace before saving."));
         if (recoveredGeneration !== null && current?.previousGeneration !== recoveredGeneration) return reject(new Error("The verified recovery generation changed. Open the local workspace again before saving."));
@@ -658,6 +679,7 @@ async function writeWorkspace(id: string, input: Workspace, expectedToken: strin
         const generation = currentGeneration + 1;
         const revision = activeRevision(workspace);
         result = {
+          ...copyHold(workspace),
           id, name: workspace.name, normalizedName, createdAt: current?.createdAt ?? savedAt, savedAt,
           activeGeneration: generation, previousGeneration: recoveredGeneration ?? current?.activeGeneration ?? null,
           previousPayloadDigest: recoveredGeneration !== null ? current?.previousPayloadDigest ?? null : current?.payloadDigest ?? null,
@@ -701,6 +723,7 @@ async function requireVerifiedSaveBase(db: IDBDatabase, id: string, expectedToke
   const stored = await readOne<StoredGeneration>(db, GENERATION_STORE, [id, generation]);
   const verified = await verifyGeneration(stored, expectedDigest);
   if (verified.status !== "verified") throw new Error("The manifest-bound generation no longer verifies. Reopen or inspect storage before saving so the last verified fallback is not rotated away.");
+  if (!sameHold(manifest, verified.workspace)) throw new Error("The saved workspace and manifest hold disagree. Inspect recovery candidates before saving.");
   const anchorValue = await readOne<ContinuityAnchor>(db, CONTINUITY_STORE, id);
   let anchor: ContinuityAnchor | null = null;
   if (anchorValue) {
@@ -747,6 +770,7 @@ function activeManifestMetadataMatches(manifest: LocalWorkspaceManifest, stored:
     return stored.payloadDigest === manifest.payloadDigest
       && stored.savedAt === manifest.savedAt
       && stored.bytes === bytes
+      && sameHold(manifest, workspace)
       && manifest.name === workspace.name
       && manifest.normalizedName === normalizeName(workspace.name)
       && manifest.bytes === bytes
@@ -762,6 +786,7 @@ function activeManifestMetadataMatches(manifest: LocalWorkspaceManifest, stored:
 function openedGenerationManifest(source: LocalWorkspaceManifest, stored: StoredGeneration, workspace: Workspace): LocalWorkspaceManifest {
   const revision = activeRevision(workspace);
   return {
+    ...copyHold(workspace),
     id: source.id,
     name: workspace.name,
     normalizedName: normalizeName(workspace.name),
@@ -910,7 +935,7 @@ function boundedWorkspaceSerialization(value: unknown): string {
     ancestors.add(item.value);
     pending.push({ kind: "leave", value: item.value });
     if (Array.isArray(item.value)) {
-      if (item.value.length > 5000) throw new Error("Stored workspace array exceeds 5,000 values.");
+      if (item.value.length > MAX_JSON_ITEMS) throw new Error("Stored workspace array exceeds 5,000 values.");
       addBytes(2 + Math.max(0, item.value.length - 1));
       for (let index = item.value.length - 1; index >= 0; index -= 1) pending.push({ kind: "value", value: item.value[index], depth: item.depth + 1, arrayValue: true });
       continue;
@@ -1033,6 +1058,7 @@ async function migrateLegacySlots(): Promise<void> {
       finally { source.close(); }
       boundedWorkspaceSerialization(value);
       const original = await validateWorkspaceSnapshot(value);
+      if (original.holdTier === "session" || isHoldExpired(original)) continue;
       const baseName = original.name || "Recovered workspace";
       let suffix = 2;
       let name = baseName;
@@ -1056,6 +1082,7 @@ async function claimLegacyWorkspace(key: IDBValidKey, id: string, workspace: Wor
   const savedAt = new Date().toISOString();
   const revision = activeRevision(workspace);
   const manifest: LocalWorkspaceManifest = {
+    ...copyHold(workspace),
     id, name: workspace.name, normalizedName: normalizeName(workspace.name), createdAt: workspace.createdAt, savedAt,
     activeGeneration: 1, previousGeneration: null, previousPayloadDigest: null, payloadDigest, bytes,
     recordCount: revision.records.length, archiveCount: revision.archiveUnits?.length ?? 0,
@@ -1090,7 +1117,7 @@ async function claimLegacyWorkspace(key: IDBValidKey, id: string, workspace: Wor
   } finally { db.close(); }
 }
 
-function openDatabase(): Promise<IDBDatabase> {
+export function openDatabase(): Promise<IDBDatabase> {
   if (typeof indexedDB === "undefined") return Promise.reject(new Error("Browser-local workspace storage is unavailable."));
   return new Promise((resolve, reject) => {
     let blocked = false;
@@ -1098,6 +1125,7 @@ function openDatabase(): Promise<IDBDatabase> {
     request.onupgradeneeded = () => {
       if (blocked) { request.transaction?.abort(); return; }
       const db = request.result;
+      if (!db.objectStoreNames.contains(TEAM_STORE)) db.createObjectStore(TEAM_STORE);
       if (!db.objectStoreNames.contains(LEGACY_STORE)) db.createObjectStore(LEGACY_STORE);
       if (!db.objectStoreNames.contains(MANIFEST_STORE)) db.createObjectStore(MANIFEST_STORE, { keyPath: "id" });
       if (!db.objectStoreNames.contains(GENERATION_STORE)) db.createObjectStore(GENERATION_STORE, { keyPath: ["workspaceId", "generation"] });
@@ -1259,6 +1287,7 @@ function validManifestShape(value: unknown): value is LocalWorkspaceManifest {
   const item = value as Partial<LocalWorkspaceManifest>;
   const safeCount = (count: unknown, maximum: number) => Number.isSafeInteger(count) && Number(count) >= 0 && Number(count) <= maximum;
   return isWorkspaceId(item.id)
+    && validHold(item) && item.holdTier !== "session"
     && typeof item.name === "string" && item.name.length > 0 && item.name.length <= 120 && normalizeName(item.name) === item.normalizedName
     && typeof item.createdAt === "string" && Number.isFinite(Date.parse(item.createdAt))
     && typeof item.savedAt === "string" && Number.isFinite(Date.parse(item.savedAt))
@@ -1273,7 +1302,7 @@ function validManifestShape(value: unknown): value is LocalWorkspaceManifest {
     && safeCount(item.archiveCount, 5000)
     && safeCount(item.serviceCount, 1000)
     && safeCount(item.incidentCount, 500)
-    && safeCount(item.revisionCount, 20) && Number(item.revisionCount) >= 1
+    && safeCount(item.revisionCount, MAX_JSON_ITEMS) && Number(item.revisionCount) >= 1
     && safeCount(item.auditCount, 5000)
     && typeof item.token === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(item.token);
 }

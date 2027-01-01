@@ -11,7 +11,7 @@ const reader = (p, view) => p.getByRole("main", { name: view, exact: true });
 async function trace(p, act) {
   const stream = await p.evaluateHandle(() => {
     const main = document.querySelector("#main");
-    const nav = document.querySelector(".primary-nav");
+    const nav = document.querySelector(".primary-nav") ?? document.querySelector(".app-header");
     const samples = [];
     const done = new Promise((resolve, reject) => {
       const deadline = Date.now() + 5000;
@@ -153,4 +153,180 @@ test("Find releases a resizing list as soon as keyboard navigation starts", asyn
   await p.keyboard.press("ArrowDown");
   assert.equal(await resizing(), false);
   assert.equal(await input.getAttribute("aria-activedescendant"), await list.getByRole("option").nth(1).getAttribute("id"));
+});
+
+function checkFog(frames, from, to) {
+  assert.deepEqual([...new Set(frames.map(frame => frame.view))], [from, to]);
+  assert.ok(frames.every(frame => frame.opacity === 1));
+  const leaving = frames.filter(frame => frame.view === from);
+  const arriving = frames.filter(frame => frame.view === to);
+  assert.ok(leaving.some(frame => frame.inert && frame.blur > 0 && frame.blur < 4.8));
+  assert.ok(Math.max(...leaving.map(frame => frame.blur)) > 4.5);
+  assert.ok(arriving[0].blur > 4.5, to + " should arrive behind the fog");
+  assert.ok(arriving.some(frame => !frame.inert && frame.blur > 0 && frame.blur < 4.5));
+  assert.equal(arriving.at(-1).blur, 0);
+}
+
+test("Find clicks, a linked issue and Back use the same fog and preserve destination focus", async t => {
+  const p = await start(t);
+  const button = name => p.getByRole("button", { name, exact: true });
+  await button("Explore sample data").click();
+  await p.locator("#open-ACL-01").waitFor();
+  for (const [query, focus] of [["subscription", "service-register"], ["North Coast journals", "service-entry-title"]]) {
+    await button("Find").click();
+    await p.getByRole("combobox", { name: "Find" }).fill(query);
+    const option = p.getByRole("option").first();
+    await option.waitFor();
+    checkFog(await trace(p, () => option.click()), "Overview", "Services");
+    assert.equal(await p.evaluate(() => document.activeElement.id), focus);
+    checkFog(await trace(p, () => button("Back").click()), "Services", "Overview");
+  }
+  checkFog(await trace(p, () => p.locator("#open-ACL-01").click()), "Overview", "Incidents");
+  assert.equal(await p.evaluate(() => document.activeElement.id), "incident-detail-title");
+  checkFog(await trace(p, () => p.goBack()), "Incidents", "Overview");
+  assert.equal(await p.evaluate(() => document.activeElement.id), "open-ACL-01");
+});
+
+test("touch navigation and the register reader reveal both directions, including an already selected service", async t => {
+  const p = await start(t, { viewport: { width: 390, height: 820 }, hasTouch: true });
+  const button = name => p.getByRole("button", { name, exact: true });
+  checkFog(await trace(p, () => p.locator(".first-tasks button").tap()), "Overview", "Services");
+  checkFog(await trace(p, () => button("Back").tap()), "Services", "Overview");
+  await button("Explore sample data").tap();
+  await p.locator("#open-ACL-01").waitFor();
+  await button("Workspace menu").tap();
+  checkFog(await trace(p, () => nav(p, "Services").tap()), "Overview", "Services");
+  const moving = () => p.locator(".service-layout").evaluate(el => el.getAnimations().some(a =>
+    a.playState === "running" && a.effect.getKeyframes().some(frame => frame.filter)));
+  await p.locator(".service-row.selected").tap();
+  await p.locator("#service-entry-title:focus").waitFor();
+  assert.ok(await moving());
+  await p.locator(".service-editor .return-list").tap();
+  await p.locator(".service-row.selected:focus").waitFor();
+  assert.ok(await moving());
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await p.locator(".service-row.selected").tap();
+  await p.locator("#service-entry-title:focus").waitFor();
+  assert.equal(await moving(), false);
+});
+
+test("a second task inside Services clears only its register and yields to the next key", async t => {
+  const p = await start(t);
+  await p.getByRole("button", { name: "Explore sample data" }).click();
+  await p.locator("#open-ACL-01").waitFor();
+  const field = p.getByRole("combobox", { name: "Find" });
+  const find = async query => {
+    await p.getByRole("button", { name: "Find", exact: true }).click();
+    await field.fill(query);
+  };
+  await find("subscription");
+  await field.press("Enter");
+  assert.equal(await p.evaluate(() => document.activeElement.id), "service-register");
+  await find("conservation");
+  await p.getByRole("option").first().click();
+  const register = p.locator("#service-register:focus");
+  assert.equal(await register.inputValue(), "preservation");
+  const active = () => p.locator(".service-layout").evaluate(el =>
+    el.getAnimations().some(a => a.playState === "running" && a.effect.getKeyframes().some(frame => frame.filter)));
+  assert.ok(await active());
+  assert.equal(await p.locator("#main").evaluate(node => node.inert), false);
+  await register.press("Tab");
+  assert.equal(await active(), false);
+});
+
+const hasFog = surface => surface.evaluate(el => el.getAnimations().some(animation =>
+  animation.playState === "running" && animation.effect.getKeyframes().some(frame => frame.filter)));
+const settled = surface => surface.evaluate(el => Promise.allSettled(el.getAnimations().map(a => a.finished)).then(() => true));
+
+test("linked record, incident, revision and workspace controls turn the whole page, while history filters reveal only the list", async t => {
+  const p = await start(t);
+  const button = name => p.getByRole("button", { name, exact: true });
+  await button("Explore sample data").click();
+  await p.locator("#open-ACL-01").waitFor();
+  checkFog(await trace(p, () => p.locator("#open-ACL-01").click()), "Overview", "Incidents");
+  checkFog(await trace(p, () => p.locator(".case-source").click()), "Incidents", "Records");
+  checkFog(await trace(p, () => p.locator(".related-case").first().click()), "Records", "Incidents");
+  checkFog(await trace(p, () => button("Link a change").click()), "Incidents", "Changes");
+  await p.getByLabel("History for").selectOption({ label: "Catalog records" });
+  assert.ok(await hasFog(p.locator(".revision-pages")));
+  assert.equal(await hasFog(p.locator(".revision-list")), false);
+  await p.locator(".save-status").click();
+  checkFog(await trace(p, () => button("Manage workspaces in Reports").click()), "Changes", "Reports");
+  assert.equal(await p.evaluate(() => document.activeElement.id), "local-workspaces-title");
+});
+
+test("compact readers reveal their selected entry and return list without blurring the toolbar", async t => {
+  const p = await start(t, { viewport: { width: 390, height: 820 }, hasTouch: true });
+  await p.getByRole("button", { name: "Explore sample data" }).tap();
+  await p.locator("#open-ACL-01").waitFor();
+  for (const label of ["Records", "Incidents"]) {
+    await p.getByRole("button", { name: "Workspace menu" }).tap();
+    await nav(p, label).tap();
+    const main = reader(p, label);
+    await main.waitFor();
+    await settled(main);
+    const row = p.locator(".record-row.selected");
+    await row.tap();
+    await p.locator(".inspector h2:focus").waitFor();
+    assert.ok(await hasFog(p.locator(".split-view")), label + " inspector");
+    assert.equal(await hasFog(p.locator(".app-header")), false);
+    await p.locator(".return-list").tap();
+    await p.locator(".record-row.selected:focus").waitFor();
+    assert.ok(await hasFog(p.locator(".split-view")), label + " list");
+    await p.emulateMedia({ reducedMotion: "reduce" });
+    // Media events arrive during rendering, after the protocol reply.
+    await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await hasFog(p.locator(".split-view")), false);
+    await p.emulateMedia({ reducedMotion: "no-preference" });
+  }
+});
+
+test("workspace sheets reveal the changed section and release fields on first focus", async t => {
+  const p = await start(t);
+  await p.locator(".team-toggle").click();
+  const panel = p.locator(".team-panels");
+  await p.getByRole("button", { name: "Hold", exact: true }).click();
+  assert.ok(await hasFog(panel));
+  await p.getByLabel("Workspace hold").focus();
+  assert.equal(await hasFog(panel), false);
+  await p.getByRole("button", { name: "Send feedback", exact: true }).click();
+  assert.ok(await hasFog(panel));
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await p.getByRole("button", { name: "Team", exact: true }).click();
+  assert.equal(await hasFog(panel), false);
+});
+
+test("Archives keeps the compact reveal when heading focus lands and when returning to a schema", async t => {
+  const p = await start(t, { viewport: { width: 390, height: 820 }, hasTouch: true });
+  await p.getByRole("button", { name: "Workspace menu" }).tap();
+  checkFog(await trace(p, () => nav(p, "Archives").tap()), "Overview", "Archives");
+  await p.getByLabel("Name", { exact: true }).fill("Sample maps");
+  await p.getByRole("button", { name: "Create", exact: true }).tap();
+  const pane = p.locator(".archive-layout");
+  await p.locator("#archive-entry-title:focus").waitFor();
+  assert.ok(await hasFog(pane));
+  await p.locator(".schema-stage .return-list").tap();
+  await p.locator(".schema-row.selected:focus").waitFor();
+  assert.ok(await hasFog(pane));
+  await p.locator(".schema-row.selected").tap();
+  await p.locator("#archive-entry-title:focus").waitFor();
+  assert.ok(await hasFog(pane));
+});
+
+test("import review and decision panels clear independently of the sheet heading", async t => {
+  const p = await start(t);
+  await p.locator(".import-toggle").click();
+  await p.getByLabel("Choose library data").setInputFiles({
+    name: "test.csv", mimeType: "text/csv", buffer: Buffer.from("id,title\nTEST-1,Working harbor\n"),
+  });
+  const pages = p.locator(".import-pages");
+  await p.locator("#continue-review").waitFor();
+  assert.ok(await hasFog(p.locator(".import-review")));
+  await p.locator("#continue-review").click();
+  await p.locator("#import-title:focus").waitFor();
+  assert.ok(await hasFog(pages));
+  assert.equal(await hasFog(p.locator(".panel-heading")), false);
+  await p.getByRole("button", { name: "Back to review" }).click();
+  await p.locator("#continue-review:focus").waitFor();
+  assert.ok(await hasFog(pages));
 });

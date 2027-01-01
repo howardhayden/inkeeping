@@ -48,12 +48,14 @@ The application is designed for legitimate work. It is not a game, role-play env
 
 11. Convert one local catalog or archival file without applying it to a workspace. Download unverified working copies of applied records or generate staff drafts without creating a verified save.
 
+12. [Share a saved workspace](TEAM.md) by manual backup, linked file or encrypted room. Review the first copy and resolve conflicting fields.
+
 ## Non-goals
 
 IN KEEPING does not:
 
 - authenticate users, authorize roles, encrypt local data, or enforce institutional handling labels;
-- sync, collaborate, merge simultaneous edits, send notifications, or create a cloud backup;
+- share unsaved keystrokes, resolve conflicting edits without review, send external notifications, or create a cloud backup;
 - execute imports against Alma, FOLIO, Sierra, WorldShare, ArchivesSpace, AtoM, Preservica, DSpace, Islandora, or another service;
 - crawl, resolve, proxy, authenticate, or validate the future behavior of a URL;
 - validate every output against an external schema or installed vendor version during ordinary use;
@@ -95,7 +97,7 @@ A release is successful when:
 - a receiving-system handoff preserves the lossless source package and records every transformation boundary;
 - a saved workspace can be checked for internal consistency, a manifest-digest-bound prior generation can open as an unsaved recovery copy, and an internally validated quarantined generation can be reconstructed under a new workspace ID without altering the source bytes;
 - the Public Notice cannot contain private record/evidence fields;
-- the production origin contains no application server or data binding;
+- the apex site remains binding-free and the separate Rooms relay keeps no stored workspace history
 - automated release gates are green and residual manual/external evidence is not overstated; and
 - documentation permits another qualified maintainer to build, deploy, verify, operate, migrate, and retire the service.
 

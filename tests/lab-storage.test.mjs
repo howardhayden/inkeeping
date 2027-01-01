@@ -61,11 +61,12 @@ function deleteDatabase() {
   });
 }
 
-function openDatabase(version = 4) {
+function openDatabase(version = 5) {
   return new Promise((resolve, reject) => {
     const request = globalThis.indexedDB.open(DATABASE, version);
     request.onupgradeneeded = () => {
       const db = request.result;
+      if (version >= 5 && !db.objectStoreNames.contains("teamSync")) db.createObjectStore("teamSync");
       if (!db.objectStoreNames.contains(LEGACY_STORE)) db.createObjectStore(LEGACY_STORE);
       if (!db.objectStoreNames.contains(MANIFEST_STORE)) db.createObjectStore(MANIFEST_STORE, { keyPath: "id" });
       if (!db.objectStoreNames.contains(GENERATION_STORE)) db.createObjectStore(GENERATION_STORE, { keyPath: ["workspaceId", "generation"] });
@@ -235,7 +236,7 @@ test("closing a blocking v3 tab cannot silently finish an upgrade already report
   await assert.rejects(openDatabase(3), { name: "VersionError" });
 });
 
-test("the v4 fence preserves old data and stops a v3 reader from falling back over a linked save", async () => {
+test("the v5 fence preserves old data and stops a v3 reader from falling back over a linked save", async () => {
   await deleteDatabase();
   const first = await createBlankWorkspace("Upgrade example");
   const v3 = await openDatabase(3);
@@ -824,4 +825,48 @@ test("delete and clear remove manifests, generations, and legacy values", async 
   assert.equal(await readStore(MANIFEST_STORE, second.id), undefined);
   assert.equal(await readStore(GENERATION_STORE, [second.id, second.activeGeneration]), undefined);
   assert.equal(await readStore(LEGACY_STORE, "leftover"), undefined);
+});
+
+
+test("v5 preserves a v4 generation byte for byte and fences the older reader", async () => {
+  await deleteDatabase();
+  const workspace = await createBlankWorkspace("Before holds");
+  const data = JSON.stringify(workspace);
+  const id = `ws-${crypto.randomUUID()}`;
+  const payloadDigest = await sha256Hex(data);
+  const bytes = new TextEncoder().encode(data).length;
+  const savedAt = workspace.updatedAt;
+  const manifest = {
+    id, name: workspace.name, normalizedName: "before holds", createdAt: workspace.createdAt, savedAt,
+    activeGeneration: 1, previousGeneration: null, previousPayloadDigest: null, payloadDigest, bytes,
+    recordCount: 0, archiveCount: 0, serviceCount: 0, incidentCount: 0,
+    revisionCount: 1, auditCount: workspace.audit.length, token: crypto.randomUUID(),
+  };
+  const prior = await openDatabase(4);
+  const tx = prior.transaction([MANIFEST_STORE, GENERATION_STORE], "readwrite");
+  tx.objectStore(MANIFEST_STORE).put(manifest);
+  tx.objectStore(GENERATION_STORE).put({ workspaceId: id, generation: 1, savedAt, payloadDigest, bytes, payload: workspace });
+  await transactionDone(tx);
+  prior.close();
+  const client = await import("../app/lab-storage.ts?version-5");
+  assert.deepEqual(await client.listLocalWorkspaces(), [manifest]);
+  assert.equal(JSON.stringify((await client.openLocalWorkspace(id)).workspace), data);
+  await assert.rejects(openDatabase(4), { name: "VersionError" });
+  const db = await client.openDatabase();
+  assert.ok(db.objectStoreNames.contains(client.TEAM_STORE));
+  db.close();
+});
+
+test("the hold on the current generation cannot be silently replaced by an unheld fallback or a false manifest", async () => {
+  await deleteDatabase();
+  const { setWorkspaceHold } = await import("../app/lab-core.ts");
+  const workspace = await createBlankWorkspace("Retention");
+  const active = await createLocalWorkspace(workspace);
+  const held = await saveLocalWorkspace(active.id, await setWorkspaceHold(workspace, "30d"), active.token);
+  await updateStore(MANIFEST_STORE, active.id, value => ({ ...value, expiresAt: value.expiresAt + 1 }));
+  assert.deepEqual((await inspectLocalWorkspaceStorage()).quarantine[0].reasons, ["invalid-manifest"]);
+  await assert.rejects(openLocalWorkspace(active.id), /manifest display metadata/);
+  await updateStore(MANIFEST_STORE, active.id, () => held);
+  await corruptGeneration(active.id, held.activeGeneration);
+  await assert.rejects(openLocalWorkspace(active.id), /different workspace hold/);
 });

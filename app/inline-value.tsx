@@ -140,11 +140,27 @@ function Readout({ value, hint, required }: { value: string; hint?: string; requ
     data-prompt={hint || (required ? "Add…" : "—")} />;
 }
 
+// Safari can enter the month stepper with a native focus event but no
+// bubbling focusin. Supply context once, leaving segment changes to the OS.
+function dateContext(field: HTMLInputElement | null) {
+  if (!field) return;
+  function announce() {
+    const feedback = document.getElementById("field-feedback");
+    const label = field?.getAttribute("aria-label");
+    if (field && feedback && label) {
+      feedback.textContent = label + ". " + (localDate(field.value, field.type) || "No date set.");
+    }
+  }
+  field.addEventListener("focus", announce);
+  return () => field.removeEventListener("focus", announce);
+}
+
 export function InlineInput({ value, onValue, ...props }: Props<"input">) {
   const edit = useValue(value, onValue);
+  const date = props.type === "date" || props.type === "datetime-local";
   return <span className="inline-value">
     <Readout value={localDate(value, props.type)} hint={props.placeholder} required={props.required} />
-    <input {...props} value={value} {...edit} />
+    <input {...props} ref={date ? dateContext : undefined} value={value} {...edit} />
   </span>;
 }
 

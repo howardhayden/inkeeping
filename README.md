@@ -2,9 +2,24 @@
 
 IN KEEPING is an operational, browser-local workbench for library systems continuity. It gives librarians one bounded place to quarantine exchange files, compare source evidence with normalized records, define archival schemas, maintain cross-department operating registers, record incidents, make reversible changes, and prepare handoff documents when an authoritative platform is incomplete, unavailable, or changing.
 
-It is not a game, simulation, ILS, ERM, archival management system, preservation repository, identity provider, proxy, or institutional system of record. It does not call vendor APIs or fetch imported URLs. The public deployment is a Cloudflare static-asset origin; workspace processing and persistence occur in the browser.
+It is not a game, simulation, ILS, ERM, archival management system, preservation repository, identity provider, proxy, or institutional system of record. It does not call vendor APIs or fetch imported URLs. The main site serves static assets. The optional Rooms site also relays encrypted transfers. Workspace processing and persistence occur in the browser.
 
 The name describes the work rather than a product category. “In keeping” joins custodial responsibility, continuity, and fitness to context without turning the project into an acronym. The legacy storage namespace remains stable so earlier browser-local work is not stranded by the name.
+
+IN KEEPING was inspired by MDLS Fall 2023 at UC.
+
+## Working with a team or a large catalog
+
+Start locally without an account. For a shift handoff, **Team** in the toolbar opens [manual transfer, shared files and live rooms](docs/TEAM.md). Save a named copy before hosting. A colleague can open a new handoff in a blank tab. Incoming updates remain unverified. Conflicting fields wait for an explicit choice.
+
+- **Different devices** can open [rooms.inkeep.ing](https://rooms.inkeep.ing/) without configuring a server. Both people must use that site. Saves on [inkeep.ing](https://inkeep.ing/) stay in their original browser and site. The host creates an invitation. The guest sends a private reply. Verify its sender before choosing **Connect guest**. See [Live rooms](docs/ROOMS.md) for the steps, limits and how to move a local save.
+- For tabs in one browser profile, use **Invite another tab**. Static hosting retains direct WebRTC rooms. Staff networks can also run an optional [private server](docs/ROOMS.md#private-https-installation).
+- **Team → In this room** lists the host, guests and your own role. A linked file shows recent roles instead. These are self-reported job functions. See the [workbench security review](docs/WORKBENCH_SECURITY.md) before sharing.
+- **Team → Hold** sets a session-only copy or a 7, 30 or 90 day deadline. The default has no deadline. At expiry, export, renew or purge the locked copy. [Changes → Revision history](docs/HISTORY.md) follows a record or set without a rolling 20-revision cutoff.
+- **Import → Inspect a large catalog** streams [CSV, TSV, KBART and MARC](docs/LARGE-BATCHES.md) into a temporary index with a 500,000-row and 512 MiB ceiling. Search and select a working set. Full admission and editing still have a 1,000-record limit.
+- **Team → Send feedback** previews optional aggregate diagnostics before you open a GitHub or email draft or copy it. No feedback server is involved.
+
+[Institutional hosting](docs/INSTITUTIONAL.md) remains a design for a future paid order. The local edition has no hosted database or account gate.
 
 ## First use
 
@@ -18,7 +33,7 @@ For older files, saved slots or familiar commands that have moved, see [Finding 
 
 ## Operating model
 
-Startup is blank. Choose **Explore sample data** on the empty Overview or **Sample data** in Import. Both require an explicit action. A working copy begins in memory. The operator creates a named workspace before IndexedDB persistence begins, and every later save is explicit.
+Startup is blank. Choose **Explore sample data** on the empty Overview or **Sample data** in Import. Both require an explicit action. A working copy begins in memory. The operator explicitly creates a named workspace or accepts a first team handoff to persist it. Local edits require a save. While connected, incoming changes can be saved under the sharing permission. Large-file inspection uses a separate temporary encrypted index.
 
 ```text
 untrusted file → bounded parser → quarantine review → explicit evidence disposition
@@ -46,7 +61,7 @@ Records, Services, Archives and Incidents share a resizable list and inspector. 
 - Archival records: versioned custom schemas for description, accession, authority, agent, repository, digital object, rights, event, subject, and location records using 16 explicit field kinds.
 - Archival exchange: EAD 4.0, EAD3, EAD 2002, AtoM description CSV, an ArchivesSpace archival-object crosswalk CSV, DCTAP, and a lossless schema package.
 - Operating registers: 16 typed records across Collections, Electronic Resources, Discovery, Preservation/Conservation, Technical Services, Special Collections/Archives, Data Services, and Rare Books/Manuscripts.
-- State: 20 retained revisions, 5,000 linked audit events, 500 incidents, 500 change links, 50 named local workspaces, optimistic multi-tab concurrency, a current and one prior internally validated, manifest-digest-bound generation, and explicit recovery.
+- State: revision history by record and set within the 25 MiB workspace budget, 5,000 linked audit events, 500 incidents, 500 change links, 50 named local workspaces, optimistic multi-tab concurrency, a current and one prior internally validated, manifest-digest-bound generation, and explicit recovery.
 - Documents: system inventory, configuration register, incident ticket, vendor escalation, change request, postmortem, rollback runbook, access-control matrix, continuity checklist, Technical Report HTML, Public Notice HTML, and a full workspace backup.
 
 Catalog review and the Technical Report preserve two complete catalog blocks: **Original input** (bounded reconstructed source evidence) and **New output** (the canonical catalog record). Archive and service sections instead label **Entered active values** and **Canonical active record** because those models do not retain a separate per-record original-source version. The Technical Report renders the active workspace state and revision/audit indexes; it is not a complete historical record and does not establish authenticity, custody, or evidentiary completeness.
@@ -61,7 +76,7 @@ For verified exports the interface renders from the reopened saved snapshot and 
 
 ## Security and privacy boundary
 
-Application code implements no analytics, telemetry, cookies, remote fonts, remote imports, background uploads, or URL-following behavior. Cloudflare may independently process ordinary HTTP request metadata at the static origin; that platform boundary is documented separately. IndexedDB and downloaded workspace backups are plaintext and rely on browser profile, device, filesystem, and institutional controls for confidentiality.
+Local mode uses no analytics, automatic telemetry, cookies, remote fonts or imported-URL requests. Choosing a shared file permits plaintext writes to the selected location. Joining a live room permits encrypted transfers of the saved workspace to the paired browsers. Feedback leaves the tab only when you choose a destination. Cloudflare may process ordinary request metadata at both sites. On the Rooms site it can also see socket addresses, timing and transfer sizes. IndexedDB and downloaded workspace backups are plaintext and rely on browser profile, device, filesystem, and institutional controls for confidentiality.
 
 Imports remain untrusted after structural review and explicit application. Controls include fatal UTF-8, byte and cardinality limits, a linear XML pre-scan, exact official XML namespaces, DTD/entity/processing-instruction rejection, exact DTO reconstruction, prototype-key rejection, public-HTTPS validation without requests, formula neutralization, exact successful-review binding, content-bound unverified disposition, apply-time destination revalidation, atomic IndexedDB writes, and state/payload digests. Structural validity and internal SHA-256 links detect defined mismatch; they do not establish truth, authorship, custody, completeness, authority, trusted time, or nonrepudiation. An externally signed continuity witness establishes only checkpoint correspondence under the selected, exactly pinned policy. IN KEEPING does not establish the policy's custody, the signer's institutional authority, the baseline's truth or completeness, or trusted chronology. Workspace backups exclude the separately stored local continuity checkpoint, and an unsigned continuity receipt is comparison evidence rather than a workspace backup or authenticity proof.
 
@@ -91,9 +106,9 @@ That gate runs lint, all TypeScript surfaces, a static production build, the det
 
 ## Production topology
 
-GitHub protects and reviews source; Cloudflare Workers Builds installs the lockfile, runs the release gate, and deploys `dist/client` as Workers Static Assets. There is no application Worker, server database, durable object, queue, KV, R2, D1, service binding, or runtime observability in the public configuration. A Hover-registered domain delegates DNS to Cloudflare and uses one canonical origin because IndexedDB is origin-scoped.
+The canonical origin [inkeep.ing](https://inkeep.ing/) uses [the static configuration](wrangler.jsonc). Cloudflare Workers Builds installs the lockfile, runs the release gate and deploys `dist/client` as Workers Static Assets. This site has no application Worker or data binding. See [Deployment](docs/DEPLOYMENT.md) for the repository, DNS, origin cutover and live response checks.
 
-The canonical production origin is [https://inkeep.ing](https://inkeep.ing), built from [`howardhayden/inkeeping`](https://github.com/howardhayden/inkeeping). The public `workers.dev` and version-preview aliases are disabled in source so the workbench has one browser-storage origin. Follow [Deployment](docs/DEPLOYMENT.md) to connect the repository, preserve mail/DNS records, perform the origin-storage cutover, and verify the live response matrix.
+The [Rooms configuration](rooms.wrangler.jsonc) targets only [rooms.inkeep.ing](https://rooms.inkeep.ing/). It adds a Worker, rate limiter and one Durable Object that forwards encrypted frames in memory. Each site has separate browser storage and disables public preview and `workers.dev` aliases. See the [Rooms release procedure](docs/DEPLOYMENT.md#rooms-release) and [hosted browser test results](docs/releases/2027-01-01-rooms.md).
 
 ## Documentation map
 

@@ -5,7 +5,7 @@
 | Domain | Current value | Compatibility rule |
 | --- | --- | --- |
 | Workspace storage namespace | `library-access-continuity-lab` v1 payload | Stable across product rename; exact snapshot validation |
-| IndexedDB | `library-access-continuity-lab`, database version 4 | Keeps v2 and v3 generations and existing anchor data, adds missing stores on older profiles and prevents v3 reads or writes after upgrade |
+| IndexedDB | `library-access-continuity-lab`, database version 5 | Keeps generations and anchor data from database version 4 and earlier, adds missing stores and excludes older readers |
 | Catalog batch | `in-keeping/catalog-batch`, version 1 | Legacy root namespace accepted only through same exact contract |
 | Archive schema package | `in-keeping/archive-schema`, version 2 | `lacl-archive-schema` versions 1–2 accepted for bounded compatibility |
 | Service register | `in-keeping/service-register`, version 1 | Export-only independent register |
@@ -36,7 +36,8 @@ Application SemVer and these interchange/storage versions are independent. A for
 | `name` | NFKC text, 1–120 characters | Operator name; unique after normalized local comparison |
 | `createdAt`, `updatedAt` | real ISO 8601 UTC instant | Application clock observation; not trusted institutional time |
 | `activeRevisionId` | safe ID, ≤128 | Must identify exactly one retained revision |
-| `revisions` | 1–20 `Revision` objects | Immutable retained state snapshots |
+| `holdTier`, `expiresAt` | Optional pair. Tier is `none`, `session`, `7d`, `30d` or `90d`. Expiration is Unix milliseconds for timed holds and `null` otherwise. | [Local hold](HISTORY.md#choose-a-hold) bound by the audit digest and repeated in the manifest and backup header |
+| `revisions` | Nonempty array of `Revision` objects within the 5,000-item JSON and 25 MiB storage limits | Immutable retained state snapshots, indexed for review by set and record |
 | `incidents` | 0–500 `Incident` objects | Operational incident register |
 | `changeLinks` | optional 0–500 `ChangeLink` objects | Validated staff associations bound to the current workspace audit digest |
 | `evidenceAuthority` | optional 0–5,000 `EvidenceAuthorityRecord` objects | Content-bound operator dispositions; current workspaces use an array while legacy payloads may omit it |
@@ -49,7 +50,7 @@ The complete saved serialization is limited to 25 MiB. Unknown fields, prototype
 
 Each `id` is a SHA-256 digest over the revision ID, revision digest, label, change timestamp, stage, optional incident ID, report selection and link timestamp. The combination of revision ID, stage and incident ID must be unique. The incident ID is either an exact existing reference or `null`. A link without an incident must have `report` set to true. The allowed stage keys are `source`, `normalize`, `discovery`, `request`, `auth` and `fulfillment`.
 
-The retained revision must match `revisionDigest`, `label` and `changedAt`. When the 20-revision window rotates, `retired` becomes true on references to the removed body. The workspace audit binds this state. A retained reference can still be reviewed and removed. It cannot restore a discarded body. `linkedAt` is the time the operator associated the change. All times are application observations.
+The retained revision must match `revisionDigest`, `label` and `changedAt`. A legacy `retired` reference identifies a body discarded by the former 20-revision window. New changes preserve existing bodies. The workspace audit binds this state. A retained reference can still be reviewed and removed. It cannot restore a discarded body. `linkedAt` is the time the operator associated the change. All times are application observations.
 
 The field can be absent on legacy snapshots. Keeping the absent field out of the state digest preserves their exact audit calculation. A workspace backup with links requires a compatible reader. Restoring a backup does not restore output permissions or external proof.
 
@@ -104,7 +105,7 @@ The disposition contains no defaults. It requires decision (`admit-unverified`, 
 
 ## Evidence application record
 
-`EvidenceApplicationRecord` separately binds one decision record and evidence digest to an outcome (`applied` or `not-applied`), a closed reason, bounded detail, the decision's browser time/basis, and its own canonical SHA-256. Source kind, disposition, outcome, and reason must agree: catalog, archive, and workspace-backup application use their matching applied reason; reject and withdraw use their matching non-application reason; capacity/conflict reasons are accepted only for supported source types. An applied record requires both `resultingRevisionId` and `resultingRevisionDigest`; a non-applied record requires both to be null. Creation paths verify that the target revision currently exists and its state digest matches. Snapshot validation rechecks the digest whenever that revision remains among the 20 retained bodies; the stored revision digest remains the binding after normal revision pruning.
+`EvidenceApplicationRecord` separately binds one decision record and evidence digest to an outcome (`applied` or `not-applied`), a closed reason, bounded detail, the decision's browser time/basis, and its own canonical SHA-256. Source kind, disposition, outcome, and reason must agree: catalog, archive, and workspace-backup application use their matching applied reason; reject and withdraw use their matching non-application reason; capacity/conflict reasons are accepted only for supported source types. An applied record requires both `resultingRevisionId` and `resultingRevisionDigest`; a non-applied record requires both to be null. Creation paths verify that the target revision currently exists and its state digest matches. Snapshot validation rechecks the digest against every referenced revision body that is present. Older copies may preserve only a digest for a previously retired revision.
 
 The linked outcome preserves explicit refusal, withdrawal, destination conflict, or capacity failure even though no content revision was created. It is still an unkeyed local integrity record, not proof that the decision, reason, actor, or underlying evidence is truthful.
 
@@ -130,6 +131,7 @@ Source provenance contains detected format, bounded filename/label, full source-
 | Opened/updated | real UTC instants |
 | Evidence | ≤100 entries × 2,000 |
 | Notes | ≤500 entries × 2,000 |
+| `noteIds` | Optional array of unique safe IDs, one per note within the incident. Appends give older notes stable IDs based on position. |
 | Next action | ≤500 |
 | Synthetic | boolean; blocks Public Notice whenever the incident is present, regardless of state |
 
@@ -159,9 +161,9 @@ The earlier IndexedDB store `workspaces` may still hold A, B and C. Listing chec
 
 ## Named local storage
 
-`workspace-manifests` stores name, normalized name, current and optional prior generation numbers, the digest bound to each referenced generation, bytes, domain counts, optimistic token, and timestamps. `workspace-generations` stores immutable payloads keyed by workspace ID plus generation. `workspace-continuity-anchors` stores at most one active continuity-anchor DTO keyed by workspace ID. The anchor is separate from the workspace payload and generations, but it remains in the same origin-scoped IndexedDB, browser profile, device, and local-attacker boundary.
+`workspace-manifests` stores name, normalized name, current and optional prior generation numbers, the digest bound to each referenced generation, bytes, domain counts, optimistic token, optional hold fields and timestamps. `teamSync` stores a separate opt-in checkpoint keyed by the local workspace ID. `workspace-generations` stores immutable payloads keyed by workspace ID plus generation. `workspace-continuity-anchors` stores at most one active continuity-anchor DTO keyed by workspace ID. The anchor is separate from the workspace payload and generations, but it remains in the same origin-scoped IndexedDB, browser profile, device, and local-attacker boundary.
 
-On active open, the manifest timestamp must match the stored generation timestamp; manifest and generation byte counts must match the internally validated serialization; and the manifest name and domain counts must match that payload. A mismatch quarantines the entry. Legacy manifests without a prior-generation digest may still open an internally validated active generation whose digest is bound by the manifest, but the unbound prior generation is never eligible as a fallback or for rotation; storage inspection and reconstruction are required instead of silently trusting it.
+On active open, the manifest timestamp must match the stored generation timestamp; manifest and generation byte counts must match the internally validated serialization; and the manifest name, hold and domain counts must match that payload. A mismatch quarantines the entry. Legacy manifests without a prior-generation digest may still open an internally validated active generation whose digest is bound by the manifest, but the unbound prior generation is never eligible as a fallback or for rotation; storage inspection and reconstruction are required instead of silently trusting it.
 
 Continuity acceptance is a separate explicit action over one exact clean saved generation. The initial acceptance records a browser-observed time, operator-role claim, authority reference, rationale, source kind, optional source payload/anchor digests, and the literal acknowledgment `continuity-not-authenticity-v1`. Its active checkpoint binds generation, exact serialized-payload digest, ledger genesis and terminal hashes, terminal state digest, audit count, and any explicit predecessor-ledger terminal hash. Anchor sequence and previous-anchor/checkpoint fields bind later checkpoint advancement. Acceptance claims are not authenticated identity, authorization, custody, completeness, truth, or trusted time.
 
@@ -201,4 +203,4 @@ The status establishes only internal consistency of the supplied digest-bound cl
 
 ## Retention and deletion semantics
 
-The software’s 20 revisions, two IndexedDB generations, 5,000 evidence-disposition records, and 5,000 audit events are technical caps, not institutional retention rules. Deleting a named workspace deletes its manifest, generations, and local continuity anchor in the current origin. It does not erase the open working copy until replaced, downloaded receipts, exported files, browser/device backups, receiving-system copies, or platform HTTP metadata.
+The two IndexedDB generations, 5,000 evidence-disposition records, 5,000 audit events and workspace size limits are capacity bounds. A [workspace hold](HISTORY.md) can lock editing at expiry. Deleting a named workspace deletes its manifest, generations, team checkpoint and local continuity anchor in the current origin. It does not erase the open working copy until replaced, downloaded receipts, exported files, browser/device backups, receiving-system copies, or platform HTTP metadata.

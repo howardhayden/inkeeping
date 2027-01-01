@@ -32,6 +32,21 @@ async function practice(t, query) {
   return p;
 }
 
+test("entering a native date announces the field and full date, then clears on exit", async t => {
+  const p = await practice(t, "North Coast journals package");
+  const feedback = p.locator("#field-feedback");
+  const date = p.getByLabel("Renewal date", { exact: true });
+  await reach(p, p.getByLabel("License URI", { exact: true }));
+  await p.keyboard.press(tab);
+  assert.equal(await date.inputValue(), "2027-06-30");
+  const local = await date.evaluate(el => new Date(el.value + "T00:00:00")
+    .toLocaleString(undefined, { dateStyle: "medium" }));
+  assert.equal(await feedback.textContent(), "Renewal date. " + local);
+  for (let i = 0; i < 8 && await feedback.textContent(); i++) await p.keyboard.press(tab);
+  assert.equal(await feedback.textContent(), "");
+  assert.equal(await date.inputValue(), "2027-06-30");
+});
+
 test("Find and a refused jump preserve the line's undo point and caret", async t => {
   const p = await practice(t, "Nightly authority");
   const press = key => p.keyboard.press(key);

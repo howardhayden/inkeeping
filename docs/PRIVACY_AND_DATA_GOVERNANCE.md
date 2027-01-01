@@ -6,16 +6,20 @@ IN KEEPING is a browser-local workbench, not a privacy-management system, record
 
 ## Data-flow statement
 
-Application code receives workspace data only through operator input, selected local files, the Sample data action, or an explicitly opened browser-local workspace/backup. The working copy is processed in browser memory. Named workspaces are stored in origin-scoped IndexedDB after an explicit create/save action. Exports are created as browser Blob downloads or opened static HTML documents after an explicit operator action.
+The default local workflow receives data through operator input, selected files, the Sample data action or an explicitly opened local workspace or backup. [Team](TEAM.md) adds two opt-in paths. A mounted drive provider can replicate the plaintext handoff. A [paired participant](ROOMS.md) can receive and keep a saved copy. Direct peers may see addresses. The optional hosted and private relays forward encrypted updates in memory. They see IP addresses, timing, transfer sizes, direction and an opaque routing tag. On [rooms.inkeep.ing](https://rooms.inkeep.ing/), Cloudflare also uses source addresses for connection rate limiting. The relay application stores no workspace history. Participants may retain or redistribute saved copies. Another tab in the same profile shares the browser storage boundary. The working copy is processed in browser memory. Named workspaces are stored in origin-scoped IndexedDB after an explicit create/save action. Exports are created as browser Blob downloads or opened static HTML documents after an explicit operator action.
 
-Application code contains no analytics, telemetry, cookies, background upload, vendor API, URL fetch, or remote font path. The production Content Security Policy sets `connect-src 'none'`. These implementation facts are covered by source/configuration tests, but a live-site network observation remains a deployment validation task.
+The application has no automatic telemetry, cookies, vendor API, imported-URL fetch or remote font path. The optional feedback form generates a user-visible draft. Opening a GitHub issue draft sends its contents in the URL before submission. Email and clipboard actions expose the draft to the chosen local application or clipboard. Disable diagnostics to omit counts, timing and settings. Both sites apply `connect-src 'none'` to the document and catalog worker. On a relay site only the dedicated transport worker receives permission for its exact WebSocket path. These implementation facts are covered by source/configuration tests, but a live-site network observation remains a deployment validation task.
 
-Serving the application still requires ordinary requests for HTML, CSS, JavaScript, fonts, icons, and other static assets. Cloudflare and upstream DNS/TLS/network providers can process request IP address, time, hostname, user agent, TLS and cache information, and similar HTTP metadata according to their account configuration and terms. `wrangler.jsonc` disables application-configured observability; that is not proof that every Cloudflare account-level log or analytics feature is disabled. The institution must review the actual Cloudflare account.
+Serving the application still requires ordinary requests for HTML, CSS, JavaScript, fonts, icons, and other static assets. Cloudflare and upstream DNS/TLS/network providers can process request IP address, time, hostname, user agent, TLS and cache information, and similar HTTP metadata according to their account configuration and terms. Both Wrangler configurations disable Worker observability. Cloudflare account logs and analytics are separate settings. The institution must review the actual Cloudflare account.
 
 ## Data inventory
 
 | Data class | Examples | Where it can exist | Default application disclosure |
 | --- | --- | --- | --- |
+| Relay traffic | IP address, ephemeral tag, direction, times, sizes and encrypted frames | Cloudflare or approved private host | A guest preparing a reply opens a waiting connection. The host must approve a reply to share records. |
+| Team state | Chosen handle, shared base, any pending branch, policy and operator role | Browser IndexedDB, selected plaintext file or invited browsers | No transfer until explicit opt-in. All retained workspace fields may travel. |
+| Large catalog | Source rows, search keys, ordinal positions | Worker memory and temporary encrypted IndexedDB pages | Local staging only. Review selected rows separately. |
+| Feedback | Role, optional user text, optional previewed aggregate data | Draft, GitHub URL, email or clipboard as selected | No automated transmission |
 | Import source | MARCXML, MODS, Dublin Core, EAD, RIS, BibTeX, CSV/TSV, schema packages | Selected file, browser memory during review; normalized source evidence if applied | None to application server; visible to the local operator |
 | Catalog record | Titles, names, identifiers, URLs, holdings/access state, descriptive metadata | Working copy, revisions, IndexedDB, backups, catalog exports, Technical Report | Excluded from Public Notice |
 | Archival record/schema | Collection descriptions, accession/authority data, names, rights, locations, digital-object fields, custom schema definitions | Working copy, revisions, IndexedDB, backups, archival exports, Technical Report | Excluded from Public Notice |
@@ -53,7 +57,7 @@ After download, the file is governed by browser/OS destination behavior, filesys
 
 ### Origin changes
 
-IndexedDB is scoped by scheme, hostname, and port. Moving from a preview host to the canonical Hover/Cloudflare domain, or switching between apex and `www`, creates a different storage boundary. Migration requires an explicit, internally validated workspace backup and an admit-unverified Open disposition on the destination origin. The destination receives neither the old local anchor nor its lineage identity; it begins unanchored and requires a separately documented baseline decision. Preserve the old backup and exact receipt as transition evidence. Validation does not establish authenticity or completeness, and DNS changes do not move IndexedDB.
+IndexedDB is scoped by scheme, hostname, and port. Moving from a preview host to the canonical Hover/Cloudflare domain, or switching from `inkeep.ing` to `rooms.inkeep.ing`, creates a different storage boundary. Migration requires an explicit, internally validated workspace backup and an admit-unverified Open disposition on the destination origin. The destination receives neither the old local anchor nor its lineage identity; it begins unanchored and requires a separately documented baseline decision. Preserve the old backup and exact receipt as transition evidence. Validation does not establish authenticity or completeness, and DNS changes do not move IndexedDB.
 
 ## Collection and purpose limitation
 
@@ -88,15 +92,15 @@ The application does not authenticate these roles. UI role labels and the audit 
 
 Application capacity limits are operational bounds, not a retention schedule:
 
-- 20 revision bodies;
+- revision history within the 25 MiB saved-workspace and JSON array bounds;
 - 5,000 linked audit events;
 - 500 incidents and 500 notes per incident;
 - 50 named local workspaces;
 - active and one prior manifest-bound generation per normal saved workspace.
 
-The institution must decide how long to retain source files, workspaces, reports, exports, and quarantine evidence. Rotation of an old revision body does not authorize disposal. Conversely, a retained hash is not a recoverable copy of the removed content.
+The institution must decide how long to retain source files, workspaces, reports, exports, and quarantine evidence. A [local hold](HISTORY.md) can block edits at expiry while an operator decides whether to archive, purge or renew. It does not run a deletion service while the browser is closed.
 
-Browser-local deletion removes the selected IndexedDB manifest, generations, and local continuity anchor through an explicit confirmed action. It does not erase source files, exports, downloaded backups/receipts, browser/OS backups, screenshots, platform request logs, or recipient copies. Data-removal requests therefore require a search of all institutionally governed destinations, not only IN KEEPING.
+Browser-local deletion removes the selected IndexedDB manifest, generations, team checkpoint and local continuity anchor through an explicit confirmed action. It does not erase source files, exports, downloaded backups/receipts, browser/OS backups, screenshots, platform request logs, or recipient copies. Data-removal requests therefore require a search of all institutionally governed destinations, not only IN KEEPING.
 
 Corrupt or orphaned local entries are quarantined. An internally consistent recovery candidate is reconstructed into a new UUID workspace after explicit selection, digest and complete-snapshot validation, naming, and confirmation. This does not authenticate the candidate or prove it complete. The original bytes remain unchanged. Their eventual deletion must follow the institution's evidence and retention decision.
 

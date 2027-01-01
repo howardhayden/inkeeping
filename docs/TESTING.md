@@ -71,7 +71,7 @@ The current source tree contains these suites; counts are registered tests and c
 | [`tests/archival-schemas.test.mjs`](../tests/archival-schemas.test.mjs) | 35 | Custom schemas/record types, archive-package JSON safety, document/agency/reference/repository identity, invisible/technical-ID rejection, EAD URI/agent cardinality, EAD 4/EAD3/EAD 2002 loss preflight, CSV, hierarchy/limits, hostile structures, round trips |
 | [`tests/documentation-contracts.test.mjs`](../tests/documentation-contracts.test.mjs) | 6 | Required document set, local-link integrity, hostile-import traceability, backup/interface language, licensing/red-team claims, continuity/evidence/freshness boundaries |
 | [`tests/interface-contracts.test.mjs`](../tests/interface-contracts.test.mjs) | 15 | Source/CSS contracts for scrolling, drafts, paging, closure, statuses, shared freshness/evidence/continuity output gates, quarantine UI, named workspaces |
-| [`tests/lab-storage.test.mjs`](../tests/lab-storage.test.mjs) | 27 | DB-v4 upgrade, blocked upgrades, legacy reader exclusion, migration/save, token and anchor conflicts, two generations, local continuity baseline/advance/regeneration, exact signed external checkpoint, final three-store readonly activation fence, recovery/quarantine/reconstruction/deletion |
+| [`tests/lab-storage.test.mjs`](../tests/lab-storage.test.mjs) | 29 | DB-v5 upgrade, blocked upgrades, legacy reader exclusion, migration/save, token and anchor conflicts, two generations, local continuity baseline/advance/regeneration, exact signed external checkpoint, final three-store readonly activation fence, recovery/quarantine/reconstruction/deletion |
 | [`tests/staff-handoff.test.mjs`](../tests/staff-handoff.test.mjs) | 4 | Staff navigation, record identity, change timing and the boundary between staff and public output |
 | [`tests/report-documents.test.mjs`](../tests/report-documents.test.mjs) | 20 | Static report contracts, generator self-validation, continuity/evidence disclosures, withdrawal laundering, sample/closure/Public Notice gates, capacity and escaping |
 | [`tests/workspace-backups.test.mjs`](../tests/workspace-backups.test.mjs) | 11 | v2 marker/v1 compatibility, raw JSON safety, exact envelope/state, bound capability, non-JSON collision, hostile keys, size/MIME/UTF-8/time boundaries |
@@ -89,7 +89,7 @@ The current source tree contains these suites; counts are registered tests and c
 | [`tests/rendered-html.test.mjs`](../tests/rendered-html.test.mjs) | 2 | Built HTML metadata and headers returned by the checkpoint static adapter |
 | [`tests/public-url.test.mjs`](../tests/public-url.test.mjs) | 1 | Public credential-free HTTPS policy and literal private/reserved address rejection |
 | [`tests/source-preservation.test.mjs`](../tests/source-preservation.test.mjs) | 8 | Exact bytes, review binding, tampering and size boundaries |
-| [`tests/system-chain.test.mjs`](../tests/system-chain.test.mjs) | 15 | Workspace search, stage membership, link bounds, exact references, timelines, backup and disclosure boundaries |
+| [`tests/system-chain.test.mjs`](../tests/system-chain.test.mjs) | 16 | Workspace search, stage membership, link bounds, exact references, timelines, backup and disclosure boundaries |
 | [Metadata conversion](../tests/metadata-conversion.test.mjs) | 8 | 121 catalog and 42 archival format combinations, record selection, schema-only output, restrictions and malformed inputs |
 | [MARCXML output](../tests/marcxml-output.test.mjs) | 3 | MARC field preservation, escaping and re-import |
 | [XML output](../tests/xml-output.test.mjs) | 6 | XML character limits and archival identifiers |
@@ -99,13 +99,44 @@ The current source tree contains these suites; counts are registered tests and c
 | [Full backup recovery](../tests/backup-successor.test.mjs) | 2 | Explicit admission, evidence, predecessor linkage and refused replacement |
 | [Markdown handoffs](../tests/report-markdown.test.mjs) | 5 | Staff diagnostics, public projection, formatting and rejection paths |
 | [Historical exchange choices](../tests/version-history.test.mjs) | 5 | Typed archival fields, labeled notes, LACL packets and blank templates |
-| **Total** | **337** | Unit and contract tests in `tests/*.test.mjs` |
+| [Large catalogs](../tests/batch.test.mjs) | 5 | Stream boundaries, malformed data, KBART and MARC conversion, indexing and extracting selected rows |
+| [History and holds](../tests/holds-history.test.mjs) | 8 | Expiration, renewal, session limits, backup metadata, filtering and purge |
+| [Reconciliation](../tests/team-merge.test.mjs) | 9 | Shared ancestry, notes, simultaneous changes, shorter holds, checkpoints and file replacement |
+| [Room transport](../tests/peer-transport.test.mjs) | 5 | Delta reconstruction, invitation expiry, encrypted direction and sequence, burst and frame bounds, stalled transfers |
+| [Self-reported roles](../tests/team-roles.test.mjs) | 3 | Role boundaries, room membership, file history and backup review |
+| [Workbench security](../tests/workbench-security.test.mjs) | 7 | Worker messages, deadlines, cross-tab locking, generation checks, data-only invitations and release integrity |
+| [Pairing](../tests/bound-pair.test.mjs) | 2 | Reply binding, expiry, server policy and scope |
+| [Private server](../tests/room-bridge.test.mjs) | 7 | Origin, seat ownership, frame size, rate, teardown, time and capacity |
+| [Hosted site](../tests/room-site.test.mjs) | 3 | Origin, socket policy, admission and deployment isolation |
+| [Hosted relay](../tests/room-hub.test.mjs) | 7 | Registration, proof order, transfer limits, congestion, expiry and teardown |
+| **Total** | **396** | Unit and contract tests in `tests/*.test.mjs` |
 
 The total is descriptive, not a quality score. Many parameterized cases run within one test declaration.
+
+## Team and large catalog checks
+
+Run against the built client with an isolated browser profile and the Playwright setup below.
+
+```sh
+ENGINE=chromium node --test --test-concurrency=1 tests/browser/{team-sync,peer-room,workspace-tools,revision-history,batch,input-style}.mjs
+ENGINE=webkit node --test --test-concurrency=1 tests/browser/{workspace-tools,revision-history,batch,input-style}.mjs
+```
+
+The Chromium file test uses a real origin-private file handle with a substituted picker. Test each approved drive separately for permission prompts, collisions and provider behavior. The live server tests bind to loopback and use unmodified browser privacy settings. Run `room-keyboard.mjs` for focus checks, `team-sync.mjs` for independent profiles and `peer-room.mjs` for the tab transport. Run the latter with `TEST_MDNS=1` to separately measure direct discovery on the intended network. For the hosted site, follow [Rooms release checks](DEPLOYMENT.md#rooms-release) with synthetic records. Record which physical devices and networks were used separately from engine coverage. Never ask staff to disable browser privacy features. See [room boundaries](ROOMS.md) and [handoff checks](TEAM.md).
 
 ## Earlier workflow checks
 
 The [version history](VERSION_HISTORY.md) maps earlier commands to the current interface. Browser coverage includes [conversion](../tests/browser/conversion.mjs), [working copies](../tests/browser/working-files.mjs), [Public discovery](../tests/browser/discovery-preview.mjs), [reviewing and deleting earlier slots](../tests/browser/legacy-recovery.mjs), and [catalog checks, Markdown, templates and recent events](../tests/browser/restored-workflows.mjs). Use the disposable test profile. The slot tests create and delete synthetic data there.
+
+## Cross-browser rooms
+
+The [room integration test](../tests/rooms-integration.mjs) uses separate Chromium, WebKit and Firefox processes and disposable sample workspaces. Supply `playwright-core` and the three matching engines. Use `WEBKIT_CORE` for a separate Playwright WebKit module or `FIREFOX_PATH` for a matching Firefox executable if necessary.
+
+Run `node tests/rooms-integration.mjs --loopback=http://127.0.0.1:PORT` against the local Rooms Worker, substituting its port. For an approved live check, run `node tests/rooms-integration.mjs --hosted`. The latter targets only the dedicated Rooms site and uses Cloudflare quota. Never supply staff records, real credentials, browser profiles or invitations. The script never changes TLS or browser discovery settings. You can select one host with `--host=webkit`, `--host=firefox` or `--host=chromium`.
+
+The exercise checks asset integrity, the browser connection policy, explicit sharing, link and manual entry, mismatched replies, roster order, saved edits, keyboard focus after departure, closure and reopening. It does not establish performance on another physical device or accessibility with a screen reader.
+
+For a physical-device check, open [Rooms](https://rooms.inkeep.ing/) in the ordinary browser on each device. Record the device models, browser versions and whether the networks differ. Follow the [handoff steps](ROOMS.md#working-through-a-handoff) using a new named sample workspace. Check that each participant sees their own role and the other person's role. Accept the incoming sample on the guest device, apply and save a distinct sample edit, then verify it on the host. Leave the room, confirm the host's roster changes and reopen the guest copy. Keep invitations and reply codes out of evidence. See the [hosted test record](releases/2027-01-01-rooms.md) for the scope of the checks already completed.
 
 ## Optional System chain browser checks
 
@@ -128,7 +159,7 @@ ENGINE=webkit node --test --test-concurrency=1 tests/browser/minimal.mjs tests/b
 
 [These scenarios](../tests/browser/system-chain.mjs) fulfill same-origin requests from disk with the built CSP. They use clean, disposable contexts and synthetic data. An unexpected request, browser exception or console error fails the run. The navigation cases check all seven compact menu destinations, returning from a selected finding or incident, narrow-screen scroll containment, the issue filters and recovery from an empty filter. The window scenarios cover same-view and cross-view keyboard jumps, list and inspector focus, drag and keyboard resizing, history boundaries, canceled draft discard, and returning from a modal drawer when the viewport widens. The motion test samples the active CSS properties during the transition and again after interrupted selection settles. The save fault test interrupts the read following a real write. A second tab saves a change to the same workspace to check the conflict alert and reload. The interface tests cover choosing an import file, opening the backup controls, the initial blocking filter, stable filter positions, stage previews, keyboard movement through results, return highlighting and touch selection that keeps the selected stage and first result visible when both fit. Forced colors are exercised in Chromium. Native assistive technology and hosted delivery require separate checks.
 
-[Layout checks](../tests/browser/minimal.mjs) exercise the sidebar and System chain separately and together on desktop and phone. They check centering, filter recovery, focus after resizing and a quick collapse on a scrolled list. [Reader checks](../tests/browser/reading-motion.mjs) sample the outgoing and incoming views and interrupt Find as it resizes. [Sheet checks](../tests/browser/dialog-motion.mjs) follow the dialog after dismissal and check both backdrop layers for a tint.
+[Layout checks](../tests/browser/minimal.mjs) exercise the sidebar and System chain separately and together on desktop and phone. They check centering, filter recovery, focus after resizing and a quick collapse on a scrolled list. [Reader checks](../tests/browser/reading-motion.mjs) sample both sides of pointer, touch and history transitions through the sidebar, Find, task links and the issue queue. They also check linked navigation between work areas, compact reader focus in both directions, history filters, import review, Team panels, reduced motion and interruption while Find resizes. [Sheet checks](../tests/browser/dialog-motion.mjs) follow the dialog after dismissal and check both backdrop layers for a tint.
 
 [Search scenarios](../tests/browser/search.mjs) follow the exact copy, finding, incident or revision through keyboard and pointer selection, paging, cancellation and unlinking. [Dialog checks](../tests/browser/dialogs.mjs) cover taps, drags across a sheet edge, repeated dismissal and a busy import. [Picker checks](../tests/browser/pickers.mjs) follow the visible menu through entry, reversal and exit, including an immediate Tab past a closing disclosure. [Editing and register checks](../tests/browser/inline-focus.mjs) preserve a partial selection through the save sheet and a caret through Find. They exercise keyboard shortcuts in an open picker and return to a register with both existing and new drafts. Finish the asset build before running these checks. Each browser reads the built assets from disk throughout the test.
 

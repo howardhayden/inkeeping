@@ -639,6 +639,7 @@ test("incident-bound documents reject unsupported resolved incidents", async () 
 
   const withoutNoteDraft = structuredClone(workspace);
   withoutNoteDraft.incidents[0].notes = [];
+  delete withoutNoteDraft.incidents[0].noteIds;
   const withoutNote = await recordWorkspaceAction(withoutNoteDraft, "Import legacy incident state", incidentId);
   await validateWorkspaceSnapshot(withoutNote);
 

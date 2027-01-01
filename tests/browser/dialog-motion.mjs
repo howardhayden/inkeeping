@@ -12,7 +12,7 @@ async function frames(p, opening, act) {
       const end = Date.now() + 5000;
       function read() {
         if (Date.now() > end) return reject(new Error("Sheet did not settle"));
-        const sheet = document.querySelector("dialog");
+        const sheet = document.querySelector("dialog[open], .dialog-slot[inert] > dialog, .team-slot[data-present] > dialog");
         if (!sheet && !entering) return resolve(samples);
         if (sheet?.open === entering) {
           const style = getComputedStyle(sheet);
@@ -63,9 +63,9 @@ async function checkMotion(p, opener, axis = "dy") {
   assert.ok(await opener.evaluate(el => el === document.activeElement));
 }
 
-test("Find, Guide, Save, Import and the compact sidebar enter and release in place", async t => {
+test("Find, Guide, Save, Import, Team and the compact sidebar enter and release in place", async t => {
   const p = await start(t);
-  for (const selector of [".jump-toggle", ".guide-toggle", ".save-status", ".import-toggle"]) {
+  for (const selector of [".jump-toggle", ".guide-toggle", ".save-status", ".import-toggle", ".team-toggle"]) {
     await checkMotion(p, p.locator(selector));
   }
   await p.setViewportSize({ width: 390, height: 720 });

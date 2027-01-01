@@ -235,7 +235,7 @@ details[open] > summary::before { transform: none; }
   font-size: .94rem;
 }
 .import-panel .import-source button { margin-left: auto; }
-.choose-file { position: relative; display: inline-flex; cursor: pointer; }
+.choose-file { position: relative; display: inline-flex; cursor: pointer; overflow: clip; }
 .choose-file span {
   margin: 0;
   color: var(--mark);

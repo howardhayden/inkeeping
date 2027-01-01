@@ -2,6 +2,8 @@
 
 This runbook publishes IN KEEPING as binding-free Cloudflare Workers Static Assets from the protected `main` branch of `howardhayden/inkeeping`. The production origin is the Hover-registered apex `https://inkeep.ing`. Complete and approve the remaining operator-specific deployment record before changing DNS.
 
+The optional [Rooms release](#rooms-release) has its own configuration and hostname. The apex procedure below remains independent.
+
 ## Required decisions
 
 Record these values in the institution's change ticket. The first four are source-controlled production decisions; the remaining values must be supplied by the authorized operator. Do not substitute a temporary Sites, preview, or `workers.dev` origin.
@@ -9,7 +11,7 @@ Record these values in the institution's change ticket. The first four are sourc
 | Token | Operator-supplied value | Constraint |
 | --- | --- | --- |
 | `CANONICAL_ORIGIN` | `https://inkeep.ing` | Source-controlled; HTTPS origin only, with no credentials, port, path, query, or fragment |
-| `CANONICAL_HOST` | `inkeep.ing` | Source-controlled apex; the only application origin |
+| `CANONICAL_HOST` | `inkeep.ing` | Source-controlled origin for the main site |
 | `REGISTERED_DOMAIN` | `inkeep.ing` | Hover-registered domain |
 | `GITHUB_REPOSITORY` | `howardhayden/inkeeping` | Source-controlled repository identity |
 | `CLOUDFLARE_ACCOUNT` | Owning Cloudflare account | Must have an active zone for `REGISTERED_DOMAIN` |
@@ -267,7 +269,7 @@ Record, rather than merely eyeball, these expected results:
 
 The required response policy is:
 
-- `Content-Security-Policy`: self-only scripts/styles/fonts and same-origin/data images; `connect-src`, objects, frames, media, forms, workers, and manifests denied as committed;
+- `Content-Security-Policy`: self-only scripts/styles/fonts and same-origin/data images; `connect-src`, objects, frames, media, forms and manifests denied, with workers limited to the same origin;
 - `Referrer-Policy: no-referrer`;
 - `X-Content-Type-Options: nosniff`;
 - `X-Frame-Options: DENY` plus CSP `frame-ancestors 'none'`;
@@ -318,7 +320,7 @@ Choose the smallest rollback that contains the incident.
 
 ### Application release rollback
 
-**System chain compatibility**. Opening an origin in the new client upgrades its local IndexedDB database to version 4. Retain a verified v4-compatible client for rollback and check a disposable profile before any rollout. A v3 build cannot open upgraded storage. Do not delete the database to recover access. If no compatible build is available, preserve the profile and correct forward. Check the [data model](DATA_MODEL.md) before moving a backup between builds.
+**System chain compatibility**. Opening an origin in the new client upgrades its local IndexedDB database to version 5. Retain a verified v5-compatible client for rollback and check a disposable profile before any rollout. Builds using version 4 or earlier cannot open upgraded storage. Do not delete the database to recover access. If no compatible build is available, preserve the profile and correct forward. Check the [data model](DATA_MODEL.md) before moving a backup between builds.
 
 For a client regression with healthy DNS:
 
@@ -349,6 +351,42 @@ If the deployment is healthy at the Cloudflare version URL but the Custom Domain
 Use nameserver rollback only for a zone-wide failure that cannot be corrected promptly in Cloudflare. Restore the exact former authoritative nameservers in Hover and keep both zones intact through propagation. Coordinate DNSSEC state; restoring nameservers without compatible DS records can prolong failure. Record every change and repeat web, mail, and unrelated-service validation.
 
 Rollback cannot recall a plaintext backup, erase a browser store, or undo data entered under an alternate origin.
+
+## Rooms release
+
+This procedure applies only to the optional [Rooms site](https://rooms.inkeep.ing/). The [Rooms configuration](../rooms.wrangler.jsonc) targets `in-keeping-rooms` on the single custom domain `rooms.inkeep.ing`. Leave the apex Worker, DNS, production build settings and `wrangler.jsonc` alone. No account, workspace database or storage migration between sites is involved.
+
+1. Check authorization, zone, domain conflicts, account quotas and the current deployment version. Keep its source, artifact digests and configuration for rollback. Review the [relay boundaries](ROOMS.md#hosted-relay-limits). Warn users that active sessions can disconnect during updates.
+2. Use a fresh checkout with the pinned Node version, locked dependencies and a clean `dist/rooms-client`. Run these checks from the repository root. The packager starts with verified apex assets so the build variable stays at the apex value.
+
+```sh
+export VITE_SITE_URL=https://inkeep.ing
+npm ci
+npm run release:check
+node scripts/validate-cloudflare-build.mjs --production-origin
+node scripts/package-rooms.mjs
+node_modules/.bin/wrangler deploy --dry-run --strict --config rooms.wrangler.jsonc --outdir dist/rooms-dry
+```
+
+3. Check the Worker bundle, `ASSETS`, `ROOM_ADMISSION`, `ROOM_HUB` and the `RoomHub` class migration. The SQLite-capable class uses in-memory state only. Keep `LOCAL_ROOMS` out of production. The package includes the Rooms title, canonical link and opt-in marker. Both `dist/rooms-integrity.json` and `dist/in-keeping-integrity.json` belong outside the public directory.
+4. For an approved release, run `node_modules/.bin/wrangler deploy --config rooms.wrangler.jsonc --autoconfig=false --strict` from that same checked build. Stop if prompted to replace another service or upgrade a plan. Record the deployed version. Verify both domain bindings and TLS.
+5. Compare deployed files with the SHA-384 Rooms inventory. Confirm that only the hashed room worker has socket permission, the page and catalog worker retain `connect-src 'none'`, and preview aliases and Worker observability remain off. Exercise the [handoff](ROOMS.md#working-through-a-handoff) with synthetic data on different networks. Check consent, role changes, saved edits, departure and local recovery. Keep codes and payloads out of evidence.
+6. If checks fail, suspend sharing and restore a compatible, previously verified Rooms version and its assets. If no compatible version exists, disable access to the Rooms relay pending repair. Preserve local copies. A new session requires fresh invitations. Rollback cannot revoke or recover copies held by participants.
+
+### Rooms connection checks
+
+Check the bare Rooms homepage from the affected device. Keep invitation fragments and reply codes out of diagnostic commands and logs. On macOS, compare network DNS, system lookup and verified HTTPS with these read-only checks.
+
+```sh
+dig +short rooms.inkeep.ing A
+dig +short rooms.inkeep.ing AAAA
+dscacheutil -q host -a name rooms.inkeep.ing
+curl --fail --head --max-time 15 https://rooms.inkeep.ing/
+```
+
+An earlier lookup can cache a missing hostname even after publication. If network DNS returns addresses while the system lookup still fails, let the cache expire or have the administrator refresh the resolver cache. Recheck ordinary HTTPS in the affected browser. Keep the existing DNS provider, certificate validation and local security policy intact. Stop on any certificate warning.
+
+If HTTPS works but pairing fails, verify the worker policy and that the network permits `wss://rooms.inkeep.ing/__ik_room`. Repeat the [cross-browser room test](TESTING.md#cross-browser-rooms). Record the device and network scope separately, as in the [January 1 check](releases/2027-01-01-rooms.md).
 
 ## Platform references
 

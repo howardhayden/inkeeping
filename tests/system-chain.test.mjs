@@ -134,18 +134,18 @@ test("a changed, missing, ambiguous, unscoped or forged link cannot pass the wor
   assert.equal(await verifyAudit({ ...workspace, changeLinks: [] }), false);
 });
 
-test("history rotation keeps an exact reference through restore, save, stale writer, backup and removal", async () => {
+test("history beyond 20 retains the exact revision and reference through restore, save, stale writer, backup and removal", async () => {
   const original = await createFixtureWorkspace();
   const created = await createLocalWorkspace(original);
   let workspace = await linkChange(original, choice(original));
   for (let i = 0; i < 20; i++) {
     workspace = await updateConfig(workspace, { ...activeRevision(original).config, defaultPickupLocation: `Desk ${i}` });
   }
-  assert.equal(workspace.revisions.length, 20);
-  assert.equal(workspace.changeLinks[0].retired, true);
+  assert.equal(workspace.revisions.length, 21);
+  assert.equal(workspace.changeLinks[0].retired, false);
   assert.equal(workspace.changeLinks[0].revisionDigest, activeRevision(original).digest);
-  await assert.rejects(rollbackTo(workspace, original.activeRevisionId), /not found/);
-  workspace = await rollbackTo(workspace, workspace.revisions[0].id);
+  workspace = await rollbackTo(workspace, original.activeRevisionId);
+  assert.equal(activeRevision(workspace).digest, activeRevision(original).digest);
   const updated = await saveLocalWorkspace(created.id, workspace, created.token);
   await assert.rejects(saveLocalWorkspace(created.id, original, created.token), /another tab/);
   const opened = await openLocalWorkspace(created.id);
@@ -359,4 +359,22 @@ test("Find highlighting preserves Unicode, literal punctuation and readable text
   assert.deepEqual(matchParts("ACL-02", "ACL 02"), [{ text: "ACL-02", match: true }]);
   assert.deepEqual(matchParts("Café", "cafe"), [{ text: "Café", match: true }]);
   assert.deepEqual(matchParts("[.*]+(", "[.*]+("), [{ text: "[.*]+(", match: false }]);
+});
+
+
+test("a retired reference from an earlier rolling window survives new revisions", async () => {
+  let old = await createFixtureWorkspace();
+  old = await linkChange(old, choice(old));
+  for (let i = 0; i < 20; i++) old = await updateConfig(old, { ...activeRevision(old).config, defaultPickupLocation: `Location ${i}` });
+  const [first] = old.revisions.splice(0, 1);
+  old.revisions[0].parentId = null;
+  old.changeLinks[0].retired = true;
+  old = await recordWorkspaceAction(old, "Legacy rotation fixture");
+  await validateWorkspaceSnapshot(old);
+  const next = await updateConfig(old, { ...activeRevision(old).config, defaultPickupLocation: "Main" });
+  assert.equal(next.revisions.length, 21);
+  assert.equal(next.changeLinks[0].revisionDigest, first.digest);
+  assert.equal(next.changeLinks[0].retired, true);
+  await validateWorkspaceSnapshot(next);
+  await assert.rejects(rollbackTo(next, first.id), /not found/);
 });

@@ -1,5 +1,7 @@
 # Security engineering
 
+See the [workbench security review](WORKBENCH_SECURITY.md) for the current sharing, catalog worker and release checks.
+
 ## Purpose and authority
 
 This document defines the security properties of the current IN KEEPING implementation. It is a control description, not a certification. The executable source and tests are authoritative when this document and the application disagree.
@@ -25,7 +27,11 @@ The corresponding requirements and evidence are indexed in [`TRACEABILITY_MATRIX
 
 ## Security boundary
 
-The production application is a static asset set. Parsing, normalization, comparison, editing, hashing, report generation, and IndexedDB persistence execute in the operator's browser. The production `wrangler.jsonc` declares static assets, no application Worker entry point, no data binding, and disabled Wrangler observability. Application source has no path that uploads workspace content, follows an imported URL, or submits a form to a server. The production Content Security Policy includes `connect-src 'none'`.
+The apex site serves static assets under [wrangler.jsonc](../wrangler.jsonc) with no Worker entry point or data binding. Parsing, normalization, comparison, editing, hashing, report generation and IndexedDB persistence execute in the operator's browser on both sites.
+
+The separate [Rooms site](ROOMS.md) uses [rooms.wrangler.jsonc](../rooms.wrangler.jsonc) and an in-memory relay. Both configurations disable Worker observability. Both pages keep `connect-src 'none'`. On the Rooms site only the transport worker can open the dedicated same-origin WebSocket. See [the relay controls and remaining risks](WORKBENCH_SECURITY.md).
+
+The [team workflow](TEAM.md) adds explicit transfers outside that server boundary. Protect folder permissions, invitation links, participant devices and role claims. Network addresses may be visible to peers. Direct connections are opt-in even with the HTTP connection policy above. Validate the senders independently. File and peer backups pass the bounded backup reader and remain unverified. Session-only and expired copies cannot sync. The [catalog worker](LARGE-BATCHES.md) loads from the application origin. Feedback drafts can contain user-entered sensitive details even when diagnostics are disabled.
 
 This boundary does **not** make the deployment invisible to its host. Cloudflare, DNS, TLS, browser, operating-system, endpoint-management, and network layers can process ordinary request metadata independently of application code. Account-level Cloudflare logging and analytics are deployment settings and require an external review. See [`PRIVACY_AND_DATA_GOVERNANCE.md`](PRIVACY_AND_DATA_GOVERNANCE.md).
 
@@ -174,7 +180,7 @@ Each revision stores a digest of its catalog, configuration, archival, and servi
 
 The audit chain is an internal consistency mechanism. Audit events are not themselves digital signatures or an external transparency log. A matching local continuity checkpoint exposes a rewritten workspace while that checkpoint remains unchanged; an actor able to rewrite every browser-local store can construct a new internally consistent workspace and anchor. An unsigned receipt supplies a diagnostic comparison point, not authentication. A valid external witness signature freezes the checkpoint selected by the exact pinned policy, but it neither authenticates the underlying evidence nor proves the policy's custody, the signer's institutional authority, completeness, or trusted chronology. Failed or unsaved attempts not incorporated into a signed checkpoint can still disappear. The fixed role text `Local operator` and every evidence actor-role field are claims, not authenticated identities.
 
-The application retains at most 20 revision bodies and 5,000 audit events. Those capacity limits are not a records-retention schedule.
+Revision history is bounded by workspace capacity and the audit ledger accepts up to 5,000 events. [Timed holds](HISTORY.md) use the browser clock. Expiration locks editing until explicit renewal or purge. Independent copies require separate handling.
 
 ## Response and document controls
 
@@ -192,7 +198,7 @@ The Public Notice is a fixed projection of nonsynthetic open-incident service ca
 
 ## Dependency and release controls
 
-Runtime dependencies are limited to React and React DOM; build and test dependencies are exact-version locked. The release gate runs lint, all TypeScript configurations, production build, deterministic tests, `npm audit --audit-level=high`, artifact validation, and a strict Wrangler dry run. A green gate is necessary, not sufficient, for release. Repository branch protection, dependency update review, Cloudflare account configuration, domain/DNS controls, and incident response are external governance controls.
+The browser uses React and React DOM. The optional private Node server uses `ws`. The hosted relay uses the Workers runtime. The build and test dependencies are exact-version locked. The release gate runs lint, all TypeScript configurations, production build, deterministic tests, `npm audit --audit-level=high`, artifact validation, and a strict Wrangler dry run. A green gate is necessary, not sufficient, for release. Repository branch protection, dependency update review, Cloudflare account configuration, domain/DNS controls, and incident response are external governance controls.
 
 ## Security reporting and change review
 

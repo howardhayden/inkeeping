@@ -146,9 +146,9 @@ async function staffFiles(p, section) {
   const html = await download(p, /Download technical report/);
   const report = await p.context().newPage();
   report.setDefaultTimeout(7000);
-  const file = origin + "/offline-staff.html";
-  await report.route(file, route => route.fulfill({ contentType: "text/html", body: html }));
-  await report.goto(file);
+  // Keep the downloaded document offline. A synthetic HTTP address makes
+  // Firefox request a favicon that the report's own CSP correctly denies.
+  await report.setContent(html);
   const jump = report.getByRole("navigation", { name: "Staff handoff" }).getByRole("link", { name: section, exact: true });
   await reach(report, jump);
   const anchor = await jump.getAttribute("href");

@@ -4,7 +4,9 @@ IN KEEPING treats releases as evidence-bearing changes to a local records tool, 
 
 ## Source of release truth
 
-A production release is one full Git commit SHA on protected `main` for which:
+The optional [Rooms release](DEPLOYMENT.md#rooms-release) has its own asset inventory, Worker and rollback procedure. Track its version and evidence separately.
+
+A main-site production release is one full Git commit SHA on protected `main` for which:
 
 1. the pull-request assurance checks passed on the final reviewed content;
 2. Cloudflare Workers Builds installed the committed lockfile and ran the same release gate;
@@ -38,7 +40,7 @@ Every pull request identifies all affected classes:
 | Archival schema/interchange | Schema version, hierarchy/cardinality boundaries, EAD/AtoM/ArchivesSpace/DCTAP fixtures, crosswalk limits |
 | Service-register model | Field definition, storage/exchange formatting, validation, export/re-import evidence |
 | Storage/backup | Migration, exact envelope, token/concurrency, digest binding, failure atomicity, recovery and rollback |
-| Audit/revisions | State binding, chain verification, cap rotation, residual assurance limits |
+| Audit/revisions | State binding, chain verification, long histories, expired holds, residual assurance limits |
 | Public Notice/report | Fixed projection/redaction, offline CSP, document size, accessibility, diagram/layout review |
 | Security/privacy | Threat/risk update, hostile input, data-flow or platform-boundary review |
 | Deployment/DNS | Exact origin, header/cache matrix, DNS/mail preservation, rollback owner |

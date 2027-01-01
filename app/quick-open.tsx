@@ -28,7 +28,7 @@ function ResultStatus({ query, item, feedback }: { query: string; item?: Jump; f
 
 export function QuickOpen({ items, memory, onRemember, onChoose, onDismiss }: {
   items: Jump[]; memory: LastSearch | null; onRemember: (value: LastSearch | null) => void;
-  onChoose: (item: Jump, finding?: string) => boolean; onDismiss: () => void;
+  onChoose: (item: Jump, finding: string | undefined, turn: boolean) => boolean; onDismiss: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const leaving = useDialogLeaving();
@@ -126,12 +126,12 @@ export function QuickOpen({ items, memory, onRemember, onChoose, onDismiss }: {
   }
   const dialogEvents = useDialogDismiss(dismiss);
 
-  function choose(item: Jump, finding?: string) {
+  function choose(item: Jump, finding?: string, turn = false) {
     // Drop native inertness before handing focus to the destination. Only an
     // accepted jump replaces the last search. Closing never persists typing.
     const top = list.current?.scrollTop ?? 0;
     dialog.current?.close();
-    if (onChoose(item, finding)) {
+    if (onChoose(item, finding, turn)) {
       onRemember(empty ? null : { query, key: itemKey(item), top });
     } else {
       dialog.current?.showModal();
@@ -216,7 +216,7 @@ export function QuickOpen({ items, memory, onRemember, onChoose, onDismiss }: {
           onPointerMove={event => {
             if (event.pointerType === "mouse" && (event.movementX || event.movementY)) setPreview(i);
           }}
-          onClick={() => choose(item, finding)}>
+          onClick={event => choose(item, finding, event.detail > 0)}>
           <span><bdi><MatchText value={item.label} query={query} /></bdi>
             {detail && <>{" "}<span className="match-context" dir="auto"><MatchText value={detail} query={query} /></span></>}</span>{" "}
           <small>{prefix[item.kind]}<bdi><MatchText value={item.hint} query={query} /></bdi></small>

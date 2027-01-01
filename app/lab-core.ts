@@ -1,3 +1,5 @@
+import { copyHold, holdFields, isHoldExpired, requireActiveHold, validHold, type HoldTier, type WorkspaceHold } from "./workspace-hold.ts";
+export { isHoldExpired, type HoldTier } from "./workspace-hold.ts";
 import { describePath, incidentTimeline, isStage, type ChangeLink, type LinkChoice } from "./system-chain.ts";
 import { validateArchiveSchema, validateArchiveSet, validateArchiveUnit, verifyArchiveImportReviewBinding, type ArchiveImportReview, type ArchiveSchema, type ArchiveUnit } from "./archival-schemas.ts";
 import { makeServiceRecord, serviceDefinition, validateServiceRecords, type ServiceRecord, type ServiceValue } from "./service-register.ts";
@@ -34,6 +36,8 @@ export const MAX_NATIVE_PACKET_BYTES = 32 * 1024 * 1024;
 export const MAX_RECORDS = 1000;
 export const MAX_SOURCE_ELEMENTS = 1024;
 export const MAX_AUDIT_EVENTS = 5000;
+export const MAX_JSON_ITEMS = 5000;
+export const MAX_WORKSPACE_BYTES = 25 * 1024 * 1024;
 export const MAX_INCIDENTS = 500;
 export const MAX_CHANGE_LINKS = 500;
 export const MAX_INCIDENT_NOTES = 500;
@@ -164,6 +168,8 @@ export type Incident = {
   updatedAt: string;
   evidence: string[];
   notes: string[];
+  /** Stable IDs are scoped to this incident. Older snapshots lack this field. */
+  noteIds?: string[];
   nextAction: string;
   synthetic: boolean;
 };
@@ -201,7 +207,7 @@ export type AuditEvent = {
   hash: string;
 };
 
-export type Workspace = {
+export type Workspace = WorkspaceHold & {
   schema: typeof LAB_SCHEMA;
   version: typeof LAB_VERSION;
   name: string;
@@ -1202,6 +1208,19 @@ async function serviceRevision(workspace: Workspace, current: Revision, serviceR
   return appendAudit({ ...workspace, updatedAt: createdAt, activeRevisionId: revision.id, ...retainRevisions(workspace, revision) }, action, target, "accepted");
 }
 
+/** Changing retention is an explicit action on a verified, detached state. */
+export async function setWorkspaceHold(workspace: Workspace, tier: HoldTier): Promise<Workspace> {
+  const verified = await validateWorkspaceSnapshot(workspace);
+  const now = Date.now();
+  if (isHoldExpired(verified, now) && verified.holdTier !== tier) throw new Error("Extend the existing hold before changing the hold tier.");
+  const next = { ...verified, ...holdFields(tier, now), updatedAt: new Date(now).toISOString() };
+  const action = verified.holdTier === tier && next.expiresAt ? "Extend workspace hold" : "Set workspace hold";
+  if (verified.audit.length >= MAX_AUDIT_EVENTS) {
+    throw new Error("Audit capacity reached. Export an archive copy and open it as a successor before changing the hold.");
+  }
+  return appendAudit(next, action, tier, "accepted");
+}
+
 export async function renameWorkspace(workspace: Workspace, name: string, action = "Rename workspace", target?: string): Promise<Workspace> {
   const safeName = cleanWorkspaceName(name);
   if (safeName === workspace.name && action === "Rename workspace") return workspace;
@@ -1408,6 +1427,10 @@ export async function unlinkChange(workspace: Workspace, linkId: string): Promis
   return appendAudit({ ...workspace, updatedAt: new Date().toISOString(), changeLinks }, "Unlink change", linkId, "accepted");
 }
 
+export function incidentNoteIds(incident: Incident): string[] {
+  return incident.noteIds ?? incident.notes.map((_, index) => `legacy-${index}`);
+}
+
 export async function updateIncident(
   workspace: Workspace,
   incidentId: string,
@@ -1437,6 +1460,7 @@ export async function updateIncident(
       ownerRole: nextOwnerRole,
       nextAction,
       notes: note ? [...incident.notes, cleanText(note, 2000)] : incident.notes,
+      ...(note ? { noteIds: [...incidentNoteIds(incident), makeId("NOTE")] } : {}),
       updatedAt: new Date().toISOString(),
     };
   });
@@ -1820,26 +1844,27 @@ export async function prepareLegacySlotForReview(value: unknown, slot: "A" | "B"
 async function checkedWorkspaceStructure(value: unknown): Promise<Workspace> {
   inspectJson(value, 0);
   const root = asObject(value, "Saved workspace must be an object.");
-  exactKeys(root, ["schema", "version", "name", "createdAt", "updatedAt", "activeRevisionId", "revisions", "incidents", "changeLinks", "evidenceAuthority", "evidenceApplications", "audit"]);
+  exactKeys(root, ["schema", "version", "name", "createdAt", "updatedAt", "activeRevisionId", "revisions", "incidents", "changeLinks", "evidenceAuthority", "evidenceApplications", "audit", "holdTier", "expiresAt"]);
+  if (!validHold(root)) throw new Error("Workspace hold tier or expiration is invalid.");
   if (root.schema !== LAB_SCHEMA || root.version !== LAB_VERSION) throw new Error("Saved workspace version is unsupported.");
   if (cleanWorkspaceName(readString(root.name, 120, "workspace name")) !== root.name) throw new Error("Workspace name is not in canonical form.");
   readDate(root.createdAt, "createdAt");
   readDate(root.updatedAt, "updatedAt");
   const activeId = readString(root.activeRevisionId, 128, "activeRevisionId");
 
-  if (!Array.isArray(root.revisions) || root.revisions.length < 1 || root.revisions.length > 20) throw new Error("Saved workspace must contain 1–20 revisions.");
-  const revisionIds = new Set<string>();
+  if (!Array.isArray(root.revisions) || root.revisions.length < 1) throw new Error("Saved workspace must contain at least one revision.");
+  const revisionsById = new Map<string, Revision>();
   let previousRevisionId: string | null = null;
   for (const [index, valueRevision] of root.revisions.entries()) {
     const revision = asObject(valueRevision, `Revision ${index + 1} must be an object.`);
     exactKeys(revision, ["id", "parentId", "createdAt", "label", "digest", "records", "config", "archiveSchemas", "archiveUnits", "serviceRecords"]);
     const id = readString(revision.id, 128, "revision id");
-    if (!SAFE_ID.test(id) || revisionIds.has(id)) throw new Error("Revision ID is invalid or duplicated.");
+    if (!SAFE_ID.test(id) || revisionsById.has(id)) throw new Error("Revision ID is invalid or duplicated.");
     const parentId = revision.parentId === null ? null : readString(revision.parentId, 128, "parent revision");
     if (parentId !== previousRevisionId) throw new Error(index === 0
       ? "The first retained revision must begin the retained revision lineage."
       : "Each retained revision must name the immediately preceding retained revision as its parent.");
-    revisionIds.add(id);
+    revisionsById.set(id, revision as Revision);
     previousRevisionId = id;
     readDate(revision.createdAt, "revision createdAt");
     readString(revision.label, 180, "revision label");
@@ -1868,14 +1893,14 @@ async function checkedWorkspaceStructure(value: unknown): Promise<Workspace> {
       : await digestValue({ records: revision.records, config });
     if (digest !== expectedDigest) throw new Error("Revision content digest does not match its stored state.");
   }
-  if (!revisionIds.has(activeId)) throw new Error("Saved workspace has no active revision.");
+  if (!revisionsById.has(activeId)) throw new Error("Saved workspace has no active revision.");
   if (activeId !== previousRevisionId) throw new Error("The active revision must be the last retained revision.");
 
   if (!Array.isArray(root.incidents) || root.incidents.length > MAX_INCIDENTS) throw new Error("Incident limit exceeded.");
   const incidentIds = new Set<string>();
   root.incidents.forEach((item, index) => {
     const incident = asObject(item, `Incident ${index + 1} must be an object.`);
-    exactKeys(incident, ["id", "title", "service", "state", "severity", "recordId", "ownerRole", "openedAt", "updatedAt", "evidence", "notes", "nextAction", "synthetic"]);
+    exactKeys(incident, ["id", "title", "service", "state", "severity", "recordId", "ownerRole", "openedAt", "updatedAt", "evidence", "notes", "noteIds", "nextAction", "synthetic"]);
     const id = readString(incident.id, 128, "incident id");
     if (!SAFE_ID.test(id) || incidentIds.has(id)) throw new Error("Incident ID is invalid or duplicated.");
     incidentIds.add(id);
@@ -1889,6 +1914,13 @@ async function checkedWorkspaceStructure(value: unknown): Promise<Workspace> {
     readDate(incident.updatedAt, "incident updatedAt");
     validateStringArray(incident.evidence, 100, 2000, "incident evidence");
     validateStringArray(incident.notes, MAX_INCIDENT_NOTES, 2000, "incident notes");
+    if (incident.noteIds !== undefined) {
+      const ids = incident.noteIds;
+      if (!Array.isArray(ids) || ids.length !== (incident.notes as string[]).length
+          || new Set(ids).size !== ids.length || ids.some(noteId => typeof noteId !== "string" || !SAFE_ID.test(noteId))) {
+        throw new Error("Incident note IDs must be unique, safe and paired with each note.");
+      }
+    }
     readString(incident.nextAction, 500, "nextAction");
     readBoolean(incident.synthetic, "synthetic");
   });
@@ -1907,9 +1939,11 @@ async function checkedWorkspaceStructure(value: unknown): Promise<Workspace> {
       readDate(link.changedAt, "change time");
       readDate(link.linkedAt, "link time");
       readBoolean(link.retired, "retired change");
-      const revision = (root.revisions as Revision[]).find((item) => item.id === link.revisionId);
+      const revision = revisionsById.get(link.revisionId);
       if (revision ? link.retired || revision.digest !== link.revisionDigest || revision.label !== link.label || revision.createdAt !== link.changedAt
-        : !link.retired || root.revisions.length !== 20) throw new Error("Change link does not match its retained revision.");
+        // A retired link could first occur at the old 20-body window.
+        // That legacy window can now grow while the retired reference survives.
+        : !link.retired || root.revisions.length < 20) throw new Error("Change link does not match its retained revision.");
       const ref = JSON.stringify([link.revisionDigest, link.label, link.changedAt]);
       if (references.has(link.revisionId) && references.get(link.revisionId) !== ref) throw new Error("Conflicting change references.");
       references.set(link.revisionId, ref);
@@ -1943,7 +1977,7 @@ async function checkedWorkspaceStructure(value: unknown): Promise<Workspace> {
       if (!decision) throw new Error("Evidence application outcome is not linked to an evidence decision.");
       validateEvidenceApplicationLink(decision, application);
       if (application.outcome === "applied") {
-        const retainedRevision = (root.revisions as Revision[]).find((revision) => revision.id === application.resultingRevisionId);
+        const retainedRevision = revisionsById.get(application.resultingRevisionId!);
         if (retainedRevision && retainedRevision.digest !== application.resultingRevisionDigest) {
           throw new Error("Evidence application resulting revision digest does not match the retained revision.");
         }
@@ -2027,15 +2061,20 @@ function validateStoredServiceRecords(value: unknown): void {
   validateServiceRecords(structuredClone(value) as ServiceRecord[]);
 }
 
-function retainRevisions(workspace: Workspace, revision: Revision) {
-  const retained = [...workspace.revisions.slice(-19).map((item) => structuredClone(item)), revision];
-  if (retained[0]?.parentId && !retained.some((item) => item.id === retained[0].parentId)) retained[0].parentId = null;
-  const removed = workspace.revisions.length === 20 ? workspace.revisions[0].id : null;
-  if (removed && workspace.changeLinks?.some((link) => link.revisionId === removed)) {
-    const changeLinks = workspace.changeLinks.map((link) => link.revisionId === removed ? { ...link, retired: true } : link);
-    return { revisions: retained, changeLinks };
+/** Preserve the entire parent chain. Never evict a quiet record's history
+ * because unrelated sets changed. Existing JSON, ledger and save budgets
+ * bound the lineage. Refuse overflow instead of losing older revisions. */
+export function retainRevisions(workspace: Workspace, revision: Revision) {
+  if (workspace.revisions.length >= MAX_JSON_ITEMS) {
+    throw new Error("Revision history reached the workspace array limit. Archive this workspace and start a fresh set.");
   }
-  return { revisions: retained };
+  const revisions = [...workspace.revisions, revision];
+  // Leave room for the event about to be appended. Fail before adopting
+  // a working copy that cannot fit in a named save or a recovery archive.
+  if (new TextEncoder().encode(JSON.stringify({ ...workspace, revisions })).byteLength + 2048 > MAX_WORKSPACE_BYTES) {
+    throw new Error("This revision would exceed the 25 MiB local-save budget. Archive this workspace and start a fresh set. Earlier revisions are intact.");
+  }
+  return { revisions: [...structuredClone(workspace.revisions), revision] };
 }
 
 function archiveSchemaStructure(schema: ArchiveSchema): string {
@@ -2046,7 +2085,7 @@ function archiveSchemaStructure(schema: ArchiveSchema): string {
   });
 }
 
-function revisionStateDigest(records: CatalogRecord[], config: LabConfig, archiveSchemas: ArchiveSchema[], archiveUnits: ArchiveUnit[], serviceRecords?: ServiceRecord[]): Promise<string> {
+export function revisionStateDigest(records: CatalogRecord[], config: LabConfig, archiveSchemas: ArchiveSchema[], archiveUnits: ArchiveUnit[], serviceRecords?: ServiceRecord[]): Promise<string> {
   return serviceRecords === undefined
     ? digestValue({ records, config, archiveSchemas, archiveUnits })
     : digestValue({ records, config, archiveSchemas, archiveUnits, serviceRecords });
@@ -2058,6 +2097,7 @@ async function appendAudit(
   target: string,
   outcome: AuditEvent["outcome"],
 ): Promise<Workspace> {
+  requireActiveHold(workspace);
   if (workspace.audit.length >= MAX_AUDIT_EVENTS) throw new Error("Audit capacity reached. Export this workspace and begin a successor before making another change.");
   const previousHash = workspace.audit.at(-1)?.hash ?? "GENESIS";
   const stateDigest = await workspaceStateDigest(workspace);
@@ -2072,6 +2112,7 @@ async function appendAudit(
     previousHash,
   };
   const hash = await digestValue(eventBase);
+  requireActiveHold(workspace);
   return { ...workspace, audit: [...workspace.audit, { ...eventBase, hash }] };
 }
 
@@ -2090,6 +2131,7 @@ function workspaceStateValue(workspace: Workspace) {
   return {
     schema: workspace.schema,
     version: workspace.version,
+    ...copyHold(workspace),
     name: workspace.name,
     createdAt: workspace.createdAt,
     updatedAt: workspace.updatedAt,
@@ -3562,7 +3604,7 @@ function inspectJson(value: unknown, depth: number): void {
     return;
   }
   if (Array.isArray(value)) {
-    if (value.length > 5000) throw new Error("JSON array exceeds 5,000 items.");
+    if (value.length > MAX_JSON_ITEMS) throw new Error("JSON array exceeds 5,000 items.");
     value.forEach((item) => inspectJson(item, depth + 1));
     return;
   }
@@ -3749,7 +3791,7 @@ function nextActionForFinding(code: string): string {
   return "Verify the source, scope the affected records, and record a reversible correction.";
 }
 
-function makeId(prefix: string): string {
+export function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${crypto.getRandomValues(new Uint32Array(1))[0].toString(36)}`;
 }
 

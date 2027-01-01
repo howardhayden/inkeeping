@@ -2,7 +2,7 @@
 
 ## Decision summary
 
-IN KEEPING is a static React application built by Vite and deployed through Cloudflare Workers Static Assets. The public `wrangler.jsonc` has no `main` entry and no compute or data binding. React, parsing, hashing, IndexedDB persistence, exports, and report rendering execute in the operator’s browser.
+IN KEEPING is a static React application built by Vite and deployed through Cloudflare Workers Static Assets. The main site’s `wrangler.jsonc` has no `main` entry and no compute or data binding. React, parsing, hashing, IndexedDB persistence, exports, and report rendering execute in the operator’s browser.
 
 `dist/server/index.js` is a separate, minimal static-asset adapter generated only because ChatGPT Sites checkpoints require a fetch entry point. It is not the GitHub/Cloudflare production topology.
 
@@ -34,7 +34,7 @@ IN KEEPING is a static React application built by Vite and deployed through Clou
 └──────────────────────┘
 ```
 
-The only network request required by the application is acquisition of its static origin assets. Application code contains no `fetch` path for workspace content or imported URLs. Cloudflare remains a separate infrastructure processor of ordinary TLS/HTTP/DNS metadata.
+The diagram describes the main site. Local mode requires only the static origin assets. [Optional collaboration](TEAM.md) uses operator-selected files or [encrypted rooms](ROOMS.md) using a direct connection, another tab or a separately enabled memory-only forwarding service. Feedback is a user-directed draft. Application code contains no `fetch` path for workspace content or imported URLs. Cloudflare can process ordinary TLS, HTTP and DNS metadata. On the optional [Rooms site](ROOMS.md), the same provider handles secure sockets, sees traffic metadata and forwards encrypted frames. The workbench on this separate origin has its own IndexedDB saves. A single shared Durable Object keeps pending tags, sockets and traffic limits in memory. It has no stored workspace, reconnect queue or identity directory.
 
 ## Runtime containers
 
@@ -43,7 +43,7 @@ The only network request required by the application is acquisition of its stati
 | Cloudflare Static Assets | Serve versioned HTML, CSS, JS, fonts, social card, response headers, robots, sitemap, and 404 | HTTP request metadata; no application request body/API | Platform logs/analytics according to account settings; no app workspace store |
 | React application | Navigation, editors, comparisons, import review, incidents, reports, operator status | Operator input and selected local files | In-memory working copy |
 | Web Crypto | SHA-256 digests, P-256 witness-signature verification, and random workspace IDs | Canonical state/source bytes and operator-supplied signed continuity material | None |
-| IndexedDB v4 | Named manifests, immutable manifest-bound generations, and separate local continuity anchors | Explicit save/create/baseline operations | Origin-scoped browser profile storage |
+| IndexedDB v5 | Named manifests, immutable manifest-bound generations, local continuity anchors and a separate team checkpoint store | Explicit save, baseline and team operations | Origin-scoped browser profile storage |
 | Browser file activation | Local open/download through Blob object URLs | Explicitly generated export/report/backup | Destination selected or handled by browser/OS |
 
 ## Components
@@ -63,6 +63,13 @@ The only network request required by the application is acquisition of its stati
 | `app/report-markdown.ts` | Markdown handoffs built from shared staff and public report data |
 | `app/working-files.ts` | Catalog, archive and service working copies, operational drafts and redacted staff notice |
 | `app/record-formats.ts` | Eleven catalog serializers and explicit formatting rules |
+| `app/batch.worker.ts`, `batch-parser.ts`, `batch-store.ts` | Streamed large-file inspection with temporary encrypted storage |
+| `app/workspace-tools.tsx`, `workspace-hold.ts` | Local deadlines, lock, archive and purge |
+| `app/team-sync.tsx`, `team-file.ts`, `team-merge.ts` | Opt-in reconciliation, file baseline and pending branches |
+| `app/peer-transport.ts`, `peer-room.tsx` | Invitation exchange, direct transfer, encrypted messages and participant roles |
+| `app/bound-pair.ts`, `room-pipe.ts`, `room.worker.ts` | Reply-bound key agreement and encrypted tab or WebSocket transport |
+| `worker/room-site.ts`, `worker/room-hub.ts` | Rooms-only asset headers, socket admission and in-memory forwarding |
+| `app/feedback.ts`, `feedback-form.tsx` | Allowlisted diagnostic preview and draft actions |
 | `app/public-url.ts` | Shared public-HTTPS policy without network resolution |
 | `app/continuity-anchor.ts` | Exact local continuity checkpoints, consecutive-history extension, and unsigned diagnostic exact-state receipts |
 | `app/external-continuity.ts` | P-256 signed witness DTOs, bounded chain topology, pinned trust-policy terminals, key status, and exact-checkpoint verification |
@@ -116,7 +123,7 @@ Review does not mutate workspace state. A successful catalog or archival review 
 
 ## Save and recovery sequence
 
-IndexedDB v3 readers reject link-bearing payloads and could otherwise offer a prior generation as recovery. Version 4 preserves the stores, manifests, payload bytes and anchors while excluding older clients. The opening check can upgrade the database before a user saves. A blocked upgrade reports the conflict and aborts if the lock subsequently clears. Close the other tabs, then reopen with the compatible client.
+IndexedDB v3 readers reject link-bearing payloads and could otherwise offer a prior generation as recovery. IndexedDB v4 introduced a version fence for those clients. Version 5 extends that fence to older readers that cannot interpret holds or longer revision chains. The upgrade adds the team store without rewriting manifests, payload bytes or anchors. The opening check can upgrade the database before a user saves. A blocked upgrade reports the conflict and aborts if the lock subsequently clears. Close the other tabs, then reopen with the compatible client.
 
 After a committed save or rename, a failed readback leaves the new token in the session, clears prior proof and offers a fresh open. It cannot establish a checkpoint mismatch by itself. A failure to refresh the list is reported separately from the completed action.
 
@@ -140,7 +147,7 @@ recheck optimistic token, recovery generation, and anchor
 
 Before a normal save opens its write transaction, the application re-reads and internally validates the manifest-bound active generation and the prior generation that rotation would delete. If a local continuity anchor exists, the saved base must match its checkpoint and the new audit ledger must contain the complete old ledger as an exact prefix; the next checkpoint is prepared for the immediately following generation. A reset ledger that merely names the old terminal hash cannot advance the same anchor. Ledger rollover uses a new workspace ID/lineage and separately accepted baseline. A recovery save additionally requires the active generation to remain invalid without a digest disagreement and requires the submitted workspace to match the internally validated fallback byte for byte. Anchored lineages cannot be repaired in place from an older generation. The transaction rechecks the optimistic token, selected recovery generation, and current anchor before writing the generation, manifest, and advanced anchor atomically. A rejected check leaves the stored generations and anchor in place.
 
-On open, the active generation must match both its stored payload digest and the digest bound by its manifest, then pass complete snapshot and audit validation. The manifest timestamp must match the stored generation timestamp; manifest and generation byte counts must match the validated serialization; and the manifest name and domain counts must match the validated payload. A present anchor is separately validated and must match the generation, exact payload digest, audit genesis/terminal hashes, terminal state digest, event count, workspace ID, and lineage ID. Disagreement is reported as continuity failure and blocks ordinary outward artifacts; local equality alone yields only `continuity-verified-local`, which also remains blocked. An unsigned receipt may be compared diagnostically but cannot release output. A disagreement between the active bytes and manifest stops the operation; the application does not conceal that disagreement by opening a fallback. If the active generation is missing or fails structural validation without a digest disagreement, the prior generation may open only when the manifest also binds that generation's digest and the complete payload passes the same internal validation. It opens as an unsaved recovery copy. Opening never rewrites or deletes either stored generation.
+On open, the active generation must match both its stored payload digest and the digest bound by its manifest, then pass complete snapshot and audit validation. The manifest timestamp must match the stored generation timestamp; manifest and generation byte counts must match the validated serialization; and the manifest name and domain counts must match the validated payload. A present anchor is separately validated and must match the generation, exact payload digest, audit genesis/terminal hashes, terminal state digest, event count, workspace ID, and lineage ID. Disagreement is reported as continuity failure and blocks ordinary outward artifacts; local equality alone yields only `continuity-verified-local`, which also remains blocked. An unsigned receipt may be compared diagnostically but cannot release output. A disagreement between the active bytes and manifest stops the operation; the application does not conceal that disagreement by opening a fallback. If the active generation is missing or fails structural validation without a digest disagreement, the prior generation may open only when the manifest also binds that generation's digest, the hold matches and the complete payload passes the same internal validation. It opens as an unsaved recovery copy. Opening never rewrites or deletes either stored generation.
 
 An operator may explicitly accept an unanchored current generation as a baseline only after supplying bounded acceptance fields and acknowledging that continuity is not authenticity. This freezes the accepted bytes; it does not show they were true or complete. The local anchor is separate from the workspace payload but remains in the same origin, device, and attacker domain. Replacing the workspace while that anchor remains unchanged fails. Replacing every browser-local store can still produce a coherent local result. An unsigned receipt downloaded after the exact saved checkpoint may expose that co-replacement only when it remains unchanged outside the compromised domain, but the application cannot establish that independence. Manifest, generations, and anchor are read in one IndexedDB snapshot when a receipt is made. Receipts remain diagnostic and never unlock ordinary output.
 
@@ -154,7 +161,7 @@ IndexedDB is scoped to the exact scheme/host/port. Moving from the temporary Sit
 
 A workspace contains an active revision, retained revisions, incidents, an evidence-disposition register, linked evidence-application outcomes, and an audit ledger. A revision contains catalog records, configuration, archival schemas/records, and service-register records. Evidence decisions bind exact source metadata, parser profile, canonical reviewed payload, entity scope, and an explicit operator disposition; application outcomes bind whether/why it applied and the resulting revision ID/state digest where applicable. They never express verified authority. Incident notes are operational append-only entries within the workspace; changes to state/owner/next action update the incident and add a state-bound audit event.
 
-Revision content is retained for at most 20 versions. When the cap rotates, the oldest revision body is removed; later audit events retain hashes and actions but cannot reconstruct that body. The limit is a product storage boundary, not a records-retention schedule.
+The [revision timeline](HISTORY.md) indexes changes by set and record ID, including removals. The workspace preserves full snapshots within its storage, inspection and JSON budgets. New changes never rotate away earlier bodies. References to bodies lost in older releases remain readable.
 
 At 5,000 events, event 5,000 remains saveable without a redundant save event. Further state mutations are rejected. The operator exports evidence and creates or duplicates a successor workspace; its first event records the predecessor ledger hash.
 
@@ -214,7 +221,9 @@ Both HTML files embed Jost and CSS, carry `default-src 'none'` plus `script-src 
 
 ## Response and cache architecture
 
-The production CSP is `script-src 'self'`, `style-src 'self'`, and `connect-src 'none'`; no inline application script or style is required. Frame/object/media/form/worker/manifest paths are denied. The static root and HTML use `no-cache`; content-hashed JS/CSS and fonts use one-year immutable caching. `404-page` preserves real not-found responses instead of sending the application shell for unknown paths.
+The main site's CSP is `script-src 'self'`, `style-src 'self'`, and `connect-src 'none'`; no inline application script or style is required. The same-origin catalog worker is allowed by `worker-src 'self'`. Frames, objects, media, form submissions and manifests are denied. The static root and HTML use `no-cache`; content-hashed JS/CSS and fonts use one-year immutable caching. `404-page` preserves real not-found responses instead of sending the application shell for unknown paths.
+
+The Rooms site sends `no-store` for HTML and disables indexing. The page and catalog worker retain `connect-src 'none'`. Only the dedicated transport worker receives permission to connect to `wss://rooms.inkeep.ing/__ik_room`.
 
 HSTS is one year without `includeSubDomains` or preload. Those broader commitments require separate domain-wide review. Observability is disabled in `wrangler.jsonc`; Cloudflare account-level request analytics/logs still require platform configuration and disclosure.
 
@@ -242,4 +251,5 @@ HSTS is one year without `includeSubDomains` or preload. Those broader commitmen
 | `dist/server/index.js` | Sites checkpoint adapter only |
 | `dist/server/wrangler.json` | Generated Sites checkpoint configuration only |
 | `dist/.openai/hosting.json` | Sites project identity copied at build |
-| `wrangler.jsonc` | Source-controlled GitHub/Cloudflare production configuration |
+| `wrangler.jsonc` | Main site configuration |
+| `rooms.wrangler.jsonc`, `dist/rooms-client`, `dist/rooms-integrity.json` | Separate Rooms configuration, public assets and private SHA-384 inventory |
