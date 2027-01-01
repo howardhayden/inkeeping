@@ -48,13 +48,15 @@ The application is designed for legitimate work. It is not a game, role-play env
 
 11. Convert one local catalog or archival file without applying it to a workspace. Download unverified working copies of applied records or generate staff drafts without creating a verified save.
 
-12. [Share a saved workspace](TEAM.md) by manual backup, linked file or encrypted room. Review the first copy and resolve conflicting fields.
+12. [Share a saved workspace](TEAM.md) by manual backup, linked file or encrypted room. Review the first copy and resolve conflicting fields. [Rooms](ROOMS.md) supports a host and up to three invited guests.
+13. [Inspect large catalogs](LARGE-BATCHES.md) in temporary encrypted storage. Select a bounded extract for normal import review.
+14. [Compare revisions or set a hold](HISTORY.md) on a local copy. Review expired work before renewal, export or purge.
 
 ## Non-goals
 
 IN KEEPING does not:
 
-- authenticate users, authorize roles, encrypt local data, or enforce institutional handling labels;
+- authenticate users, authorize roles, encrypt saved workspaces or downloaded backups, or enforce institutional handling labels;
 - share unsaved keystrokes, resolve conflicting edits without review, send external notifications, or create a cloud backup;
 - execute imports against Alma, FOLIO, Sierra, WorldShare, ArchivesSpace, AtoM, Preservica, DSpace, Islandora, or another service;
 - crawl, resolve, proxy, authenticate, or validate the future behavior of a URL;

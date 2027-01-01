@@ -2,6 +2,8 @@
 
 Source-preservation coverage is in [`tests/source-preservation.test.mjs`](../tests/source-preservation.test.mjs): exact binary/text recovery, complete review snapshots, rejected-source retention, tamper and malformed-envelope rejection, and source/package capacity boundaries. Browser evidence for the initial release is in [the 2026-11-13 candidate record](releases/2026-11-13-source-preservation.md).
 
+For the January 1, 2027 checks, see [main-site deployment and browser results](releases/2027-01-01-workbench.md) and [hosted Rooms handoffs](releases/2027-01-01-rooms.md). Each record identifies the tested version and its coverage limits.
+
 ## Policy
 
 Tests establish repeatable evidence for specific requirements. They do not establish that all defects are absent, that a mapping is institutionally correct, that a live deployment matches source, or that the interface is accessible in every user agent.

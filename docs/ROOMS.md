@@ -4,7 +4,7 @@ A room connects one host and up to three guests. Each guest needs a separate inv
 
 ## Working on different devices
 
-Open [IN KEEPING Rooms](https://rooms.inkeep.ing/) on each device. You can use separate networks and normal browser privacy settings. No installation or server setup is needed. Both networks must allow secure WebSockets to this site. Use only information approved for this route. Keep patron data out.
+Open [IN KEEPING Rooms](https://rooms.inkeep.ing/) on each device. From [the main site](https://inkeep.ing/), choose **Team → Open IN KEEPING Rooms (new tab)**. The new tab receives no opener, referrer, invitation or workspace from this link. You can use separate networks and normal browser privacy settings. No installation or server setup is needed. Both networks must allow secure WebSockets to this site. Use only information approved for this route. Keep patron data out.
 
 **Already saved a desk on another site?** Each site and browser profile has its own local saves. On the original site, open the named copy and choose **Team → Manual handoff → Download backup**. Protect this plaintext file. On the Rooms site, open **Reports → Local workspaces → Workspace backup**. Choose **Review backup**, record your decision and save a named copy. Keep the original. Its local continuity anchor does not move with the backup.
 
