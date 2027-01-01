@@ -117,10 +117,16 @@ The January 1 Safari Private Browsing walkthrough used macOS VoiceOver for all f
 
 Two private Safari sessions on [Rooms](https://rooms.inkeep.ing/) exercised the hosted relay. Listening checks covered the sharing fields, the invalid-reply alert, the connection count, and the self-reported roles with the guest's own seat identified from the Team button. The joining status and the full roster are separate cues. I repeated the guest departure on the published fix. Focus moved to the room-closed message and VoiceOver spoke the warning about retained copies. The room tests check both the guest and host focus returns. Recheck all three on systems used by staff. This sample does not establish conformance or mobile screen-reader support.
 
+## Main site Rooms link
+
+On January 1, 2027, the [published workbench](releases/2027-01-01-workbench.md) added **Team → Open IN KEEPING Rooms (new tab)**. In fresh Chromium, Firefox and WebKit profiles at 320 and 1280 CSS pixels, the link took keyboard focus, named the new tab and opened [Rooms](https://rooms.inkeep.ing/) with Enter. These six checks followed the Safari VoiceOver walkthrough. The new link has no separate spoken-output result.
+
+Initial contrast readings caught the panel during its transition. Once fonts and motion settled, axe reported no violations and the panel had no horizontal overflow. At 320 pixels, partially visible controls still needed manual review. Scrolling brought the sharing label fully into view. Contrast estimates for the sampled Chromium layout were 12.9 to 1 for the label and 8.1 to 1 for the link.
+
 ## Known limitations and non-claims
 
 - An earlier review in Safari Private Browsing used the keyboard with macOS VoiceOver for all five handoffs, including reopening each saved copy. I heard headings, cancellation of a stage menu and local save confirmation. After the changes, I rechecked the copy and incident cues in the accessibility tree and the two-step Escape sequence in an interrupted edit. VoiceOver audio did not consistently follow the test window. Full speech, rotor and braille coverage remain unverified. No results are recorded for NVDA, JAWS, TalkBack or Narrator.
-- The five keyboard workflows below use synthetic data in an isolated build. Staff usability, deployment and institution-specific assistive technology checks remain open.
+- The five keyboard workflows below use synthetic data in an isolated build. Staff usability and institution-specific deployment and assistive technology checks remain open.
 - No automated axe-core, Accessibility Insights, Lighthouse accessibility, or equivalent report is part of the current release gate.
 - Interface contract tests inspect source strings and CSS contracts; they are not a browser accessibility tree or interaction test.
 - The application uses browser confirmation dialogs for draft/discard and destructive confirmation flows; wording and focus return require browser-specific review.

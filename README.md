@@ -1,5 +1,7 @@
 # IN KEEPING
 
+[Open IN KEEPING](https://inkeep.ing/) · [Staff guide](docs/STAFF_GUIDE.md) · [Project on hah.dev](https://hah.dev/projects/in-keeping/) · [License](LICENSE)
+
 IN KEEPING is an operational, browser-local workbench for library systems continuity. It gives librarians one bounded place to quarantine exchange files, compare source evidence with normalized records, define archival schemas, maintain cross-department operating registers, record incidents, make reversible changes, and prepare handoff documents when an authoritative platform is incomplete, unavailable, or changing.
 
 It is not a game, simulation, ILS, ERM, archival management system, preservation repository, identity provider, proxy, or institutional system of record. It does not call vendor APIs or fetch imported URLs. The main site serves static assets. The optional Rooms site also relays encrypted transfers. Workspace processing and persistence occur in the browser.
@@ -12,7 +14,7 @@ IN KEEPING was inspired by MDLS Fall 2023 at UC.
 
 Start locally without an account. For a shift handoff, **Team** in the toolbar opens [manual transfer, shared files and live rooms](docs/TEAM.md). Save a named copy before hosting. A colleague can open a new handoff in a blank tab. Incoming updates remain unverified. Conflicting fields wait for an explicit choice.
 
-- **Different devices** can open [rooms.inkeep.ing](https://rooms.inkeep.ing/) without configuring a server. Both people must use that site. Saves on [inkeep.ing](https://inkeep.ing/) stay in their original browser and site. The host creates an invitation. The guest sends a private reply. Verify its sender before choosing **Connect guest**. See [Live rooms](docs/ROOMS.md) for the steps, limits and how to move a local save.
+- **Different devices** can use [rooms.inkeep.ing](https://rooms.inkeep.ing/) without configuring a server. On [inkeep.ing](https://inkeep.ing/), choose **Team → Open IN KEEPING Rooms (new tab)**. Both people must use the Rooms site. The link leaves your saved copy on the main site. The host creates an invitation. The guest sends a private reply. Verify its sender before choosing **Connect guest**. See [Live rooms](docs/ROOMS.md) for the steps, limits and how to move a local save.
 - For tabs in one browser profile, use **Invite another tab**. Static hosting retains direct WebRTC rooms. Staff networks can also run an optional [private server](docs/ROOMS.md#private-https-installation).
 - **Team → In this room** lists the host, guests and your own role. A linked file shows recent roles instead. These are self-reported job functions. See the [workbench security review](docs/WORKBENCH_SECURITY.md) before sharing.
 - **Team → Hold** sets a session-only copy or a 7, 30 or 90 day deadline. The default has no deadline. At expiry, export, renew or purge the locked copy. [Changes → Revision history](docs/HISTORY.md) follows a record or set without a rolling 20-revision cutoff.
@@ -112,6 +114,13 @@ The [Rooms configuration](rooms.wrangler.jsonc) targets only [rooms.inkeep.ing](
 
 ## Documentation map
 
+### Staff workflows
+
+- [Trace a failed article request and practice a shift handoff](docs/STAFF_GUIDE.md)
+- [Skills in practice](docs/STAFF_GUIDE.md#skills-in-practice) and [the professional competency crosswalk](docs/review/COMPETENCY_CROSSWALK.md)
+- [Team files and conflict review](docs/TEAM.md) and [live rooms](docs/ROOMS.md)
+- [Revision history and holds](docs/HISTORY.md) and [large catalog inspection](docs/LARGE-BATCHES.md)
+
 ### Product and engineering
 
 - [Product scope](docs/PRODUCT_SCOPE.md)
@@ -132,7 +141,8 @@ The [Rooms configuration](rooms.wrangler.jsonc) targets only [rooms.inkeep.ing](
 - [Red-team evidence register](docs/RED_TEAM_REGISTER.md)
 - [Accessibility](docs/ACCESSIBILITY.md)
 - [Testing](docs/TESTING.md)
-- [Validation report](docs/VALIDATION_REPORT.md)
+- [Main-site release checks](docs/releases/2027-01-01-workbench.md) and [hosted Rooms checks](docs/releases/2027-01-01-rooms.md)
+- [Historical validation report](docs/VALIDATION_REPORT.md)
 - [Traceability matrix](docs/TRACEABILITY_MATRIX.md)
 
 ### Deployment and stewardship
@@ -154,6 +164,8 @@ The [Rooms configuration](rooms.wrangler.jsonc) targets only [rooms.inkeep.ing](
 Repository policy is in [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [SUPPORT.md](SUPPORT.md), [CHANGELOG.md](CHANGELOG.md), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Current licensing is governed by [LICENSING.md](LICENSING.md), [LICENSE](LICENSE), and [LICENSE-MAP.json](LICENSE-MAP.json).
 
 ## Licensing
+
+The [project record on hah.dev](https://hah.dev/projects/in-keeping/#project-license) links to the software license and lists the portfolio text terms separately. Section 5 of the [license](LICENSE) covers your own inputs and ordinary reports, backups and exports. Follow the [data handling guidance](docs/PRIVACY_AND_DATA_GOVERNANCE.md) when records include material supplied by others.
 
 IN KEEPING is proprietary under the
 [`Hayden Kiley Proprietary Product and Source License 1.1`](LICENSE)
